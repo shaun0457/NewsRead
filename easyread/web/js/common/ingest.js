@@ -95,6 +95,26 @@
   const TIME_SOURCE = { metadata: () => PR.t("頁面 metadata"), user: () => PR.t("使用者輸入"), rss: () => "RSS", unknown: () => PR.t("時間不明") };
   const readHref = (id) => "/read/" + encodeURIComponent(id);
 
+  /* 閱讀頁標題下的來源行（Mockup A）：媒體 · 發布時間（來源）· 抓取時間 · 原始連結。
+     只給匯入的新聞（meta 有 time_source）；論文沒有這些欄位，回空字串。原始連結只收 http(s)。 */
+  PR.sourceLineHtml = function (m) {
+    if (!m || !m.time_source) return "";
+    let link = null;
+    try {
+      const u = new URL(m.canonical_url || m.url || "");
+      if (u.protocol === "http:" || u.protocol === "https:") link = u;
+    } catch (e) { /* 沒有網址或不是網址：不放連結 */ }
+    const who = m.publisher || (link ? link.hostname.replace(/^www\./, "") : "");
+    const known = m.published_at && m.time_source !== "unknown";
+    return '<p class="src-line">' +
+      (who ? "<span>" + PR.esc(who) + "</span>" : "") +
+      (known ? "<span>" + PR.t("發布 {time}（來源：{src}）", { time: when(m.published_at), src: (TIME_SOURCE[m.time_source] || TIME_SOURCE.unknown)() }) + "</span>"
+        : '<span class="chip warn">' + PR.t("時間不明") + "</span>") +
+      (m.fetched_at ? "<span>" + PR.t("抓取 {time}", { time: when(m.fetched_at) }) + "</span>" : "") +
+      (link ? '<a href="' + PR.esc(link.href) + '" target="_blank" rel="noopener noreferrer">' + PR.t("原始連結") + " ↗</a>" : "") +
+      "</p>";
+  };
+
   function resultHtml(r) {
     const time = r.published_at
       ? when(r.published_at) + ' <span class="muted">' + PR.t("來源：{src}", { src: (TIME_SOURCE[r.time_source] || TIME_SOURCE.unknown)() }) + "</span>"

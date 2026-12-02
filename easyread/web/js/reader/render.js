@@ -164,6 +164,7 @@
     return '<header class="paper-head" id="b-head" data-id="head">' + (kicker ? '<div class="kicker">' + kicker + "</div>" : "") +
       '<h1 data-title-key="title_zh" title="' + PR.t("双击可编辑翻译标题") + '"><span class="title-text">' + (PR.titleHtml ? PR.titleHtml(m.title_zh || m.title_en || PR.t("（正在识别标题）")) : PR.esc(m.title_zh || m.title_en || PR.t("（正在识别标题）"))) + "</span>" + editBtn + "</h1>" +
       (m.title_zh && m.title_en && m.title_zh !== m.title_en ? '<p class="title-en" lang="' + (m.target === "en" ? "" : "en") + '" data-title-key="title_en">' + (PR.titleHtml ? PR.titleHtml(m.title_en) : PR.esc(m.title_en)) + "</p>" : "") +
+      (PR.sourceLineHtml ? PR.sourceLineHtml(m) : "") +
       (by ? '<p class="byline">' + by + "</p>" : "") + '<p class="scope">' + scope + "</p>" + creditHtml() + "</header>";
   }
 

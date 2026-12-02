@@ -3311,5 +3311,7 @@
   "{n} 則已封存": "{n} items archived",
   "{n} 則已加星標": "{n} items starred",
   "{n} 則已標為{status}": "Marked {n} items as {status}",
-  "已把 {n} 則放進「{name}」": "Added {n} items to “{name}”"
+  "已把 {n} 則放進「{name}」": "Added {n} items to “{name}”",
+  "發布 {time}（來源：{src}）": "Published {time} (source: {src})",
+  "抓取 {time}": "Fetched {time}"
 }

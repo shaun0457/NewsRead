@@ -247,3 +247,37 @@ test("closing during a request and reopening leaves the dialog usable", async ()
   assert.match(slot("ingestOut").innerHTML, /Second example/);
   assert.equal(inner.getAttribute("aria-busy"), "false");
 });
+
+// Ticket 147：閱讀頁標題下的來源行（Mockup A）
+function sourceLinePR() {
+  const { PR } = setup();
+  PR.t = (s, v) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => v[k]) : s);
+  return PR;
+}
+test("the reader source line shows outlet, publish time with its source, fetch time and the original link", () => {
+  const PR = sourceLinePR();
+  const html = PR.sourceLineHtml({
+    publisher: "Yahoo News", published_at: "2026-12-02T18:30:04+00:00", time_source: "metadata",
+    fetched_at: "2026-12-03T03:30:41+08:00", canonical_url: "https://tw.stock.yahoo.com/news/a-1.html",
+  });
+  assert.match(html, /^<p class="src-line"><span>Yahoo News<\/span>/);
+  assert.match(html, /發布 .+（來源：頁面 metadata）/);
+  assert.match(html, /抓取 /);
+  assert.match(html, /<a href="https:\/\/tw\.stock\.yahoo\.com\/news\/a-1\.html" target="_blank" rel="noopener noreferrer">原始連結 ↗<\/a>/);
+});
+
+test("the source line says time unknown, falls back to the host, and drops non-http links", () => {
+  const PR = sourceLinePR();
+  const unknown = PR.sourceLineHtml({ publisher: "", published_at: "", time_source: "unknown", url: "https://www.example.com/x" });
+  assert.match(unknown, /<span>example\.com<\/span><span class="chip warn">時間不明<\/span>/);
+  assert.doesNotMatch(unknown, /抓取/);
+  const bad = PR.sourceLineHtml({ publisher: "X", published_at: "2026-12-02T10:00:00+08:00", time_source: "rss", url: "javascript:alert(1)" });
+  assert.doesNotMatch(bad, /<a |javascript/);
+  assert.match(bad, /（來源：RSS）/);
+});
+
+test("papers (no time_source) get no source line", () => {
+  const PR = sourceLinePR();
+  assert.equal(PR.sourceLineHtml({ arxiv: "1706.03762", venue: "NeurIPS", url: "https://arxiv.org/abs/1706.03762" }), "");
+  assert.equal(PR.sourceLineHtml(undefined), "");
+});

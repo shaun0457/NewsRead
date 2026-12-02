@@ -105,6 +105,12 @@ body.font-sans #paper { font-family: var(--sans-zh); letter-spacing: .01em; }
 .title-editor-wrap textarea.editor { font-size: inherit; font-weight: inherit; line-height: inherit; letter-spacing: inherit; font-family: inherit; }
 .paper-head .title-en { font: italic .95em/1.5 var(--serif-en); color: var(--ink-2); margin: 0 0 1.1em; }
 .paper-head .byline { font: 14px/1.7 var(--ui); color: var(--ink-2); margin: 0; }
+/* 新聞的來源行（Mockup A）：媒體 · 發布時間（來源）· 抓取時間 · 原始連結 */
+.paper-head .src-line { --src-warn: #9a6a1c; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: 13px/1.6 var(--ui); color: var(--ink-3); margin: 0 0 .6em; }
+:root[data-theme="dark"] .paper-head .src-line { --src-warn: #e0b062; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .paper-head .src-line { --src-warn: #e0b062; } }
+.paper-head .src-line a { color: var(--accent); }
+.paper-head .src-line .chip.warn { color: var(--src-warn); background: color-mix(in srgb, var(--src-warn) 14%, transparent); }
 .paper-head .scope { margin: 1.6em 0 0; padding-top: 1em; border-top: 1px solid var(--rule); font: 12.5px/1.8 var(--ui); color: var(--ink-3); }
 .paper-head .scope b { font-weight: 500; color: var(--ink-2); }
 .paper-head .scope .btn { margin-left: 10px; vertical-align: 1px; }
