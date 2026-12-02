@@ -120,6 +120,27 @@ class ExtractTest(unittest.TestCase):
                 "<article><p>Related story teaser.</p></article>")
         self.assertEqual(ingest.extract(html, URL)["paragraphs"],
                          ["Main story paragraph one, which is long enough.", "Main story paragraph two."])
+    def test_site_furniture_is_not_body(self):  # ticket 133
+        story = ["Chip stocks rallied on Tuesday after the export rules were eased, and the index rose.",
+                 "Analysts said demand for accelerators stays strong into next year.",
+                 "The company will report results next month, executives said."]
+        html = ("<article><h2>Summary</h2>"
+                f"<p>{story[0]}</p><p>Analysts said demand for <a href='/x'>accelerators</a> stays strong into next year.</p>"
+                "<p>___</p><p>This post may contain links from our sponsors and affiliates.</p>"
+                "<p>Contact <a href='/cdn-cgi/l/email-protection'>[email&#160;protected]</a> for any questions or corrections.</p>"
+                "<h2><a href='/other'>Another story headline that is only a link</a></h2><p>Share this article</p>"
+                "<p>登入會員即可留言。</p>"  # i18n-ok 測試資料
+                f"<p>{story[2]}</p></article>")
+        self.assertEqual(ingest.extract(html, URL)["paragraphs"], ["Summary", *story])
+
+    def test_an_end_marker_late_in_the_story_cuts_the_rest(self):  # ticket 133
+        body = [f"Real paragraph number {i} has enough words to count as story text." for i in range(4)]
+        html = "".join(f"<p>{t}</p>" for t in body)
+        late = ingest.extract(f"<article>{html}<h3>延伸閱讀</h3><p>Teaser for another story, not a link.</p></article>", URL)  # i18n-ok 測試資料
+        self.assertEqual(late["paragraphs"], body)
+        early = ingest.extract(f"<article><p>{body[0]}</p><h3>Related:</h3>{html[len(body[0]) + 7:]}</article>", URL)
+        self.assertEqual(early["paragraphs"], body, "too early to be the end: only the label goes")
+
 
     def test_page_wrapped_in_a_form(self):
         html = '<body><form id="aspnetForm"><article><p>Example text inside an ASP.NET page.</p></article></form></body>'

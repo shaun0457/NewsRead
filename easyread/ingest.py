@@ -56,6 +56,26 @@ _CJK = re.compile(r"[㐀-鿿豈-﫿]")  # i18n-ok 中日文字元範圍
 _LETTER = re.compile(r"\w")
 _KANA = re.compile(r"[぀-ヿ]")  # i18n-ok 平假名、片假名：有這些就是日文，不是中文
 KANA_RATIO = 0.05                     # 中日文字元裡假名超過這個比例，就當成日文
+LINK_SHARE = 0.8                      # 段落裡連結文字占這個比例以上，就是別篇新聞的標題或按鈕，不是正文
+_ALNUM = re.compile(r"[^\W_]")         # 字母、數字、中文字：一個都沒有的段落（___、***）是分隔線
+_NAV = frozenset({  # i18n-ok 網站的導覽字樣：整段只有這幾個字就不是正文
+    "延伸閱讀", "延伸阅读", "相關新聞", "相关新闻", "相關文章", "相关文章", "推薦閱讀", "推荐阅读", "熱門新聞", "热门新闻",  # i18n-ok
+    "看更多", "更多新聞", "更多新闻", "上一篇", "下一篇", "文章標籤", "文章标签", "相關行情", "分享", "廣告", "广告",  # i18n-ok
+    "免責聲明", "免责声明",  # i18n-ok
+    "share", "share this article", "share this story", "advertisement", "sponsored", "read more", "related",
+    "related articles", "related stories", "more stories", "read next", "recommended", "you may also like", "disclaimer", "sources",
+})
+_END = frozenset({  # i18n-ok 出現在文章後半、之後都是網站的東西
+    "延伸閱讀", "延伸阅读", "相關新聞", "相关新闻", "相關文章", "相关文章", "推薦閱讀", "推荐阅读", "熱門新聞", "热门新闻",  # i18n-ok
+    "更多新聞", "更多新闻", "文章標籤", "文章标签", "免責聲明", "免责声明",  # i18n-ok
+    "related", "related articles", "related stories", "more stories", "read next", "recommended", "you may also like",
+    "disclaimer", "sources",
+})
+_BOILER = re.compile(  # 網站固定附上的句子：贊助連結聲明、更正聯絡方式、留言規則、投資免責
+    r"may (?:contain|include) (?:affiliate )?links|may receive (?:a )?compensation|for any questions or corrections|"
+    r"\[email\s*protected\]|is not (?:investment|financial) advice|"
+    r"登入會員即可留言|登入會員才能留言|留言板規則|有權刪除留言|對留言系統使用者|不構成投資建議|不代表本(?:站|網|台)立場",  # i18n-ok
+    re.I)
 _TIME_META = ("article:published_time", "og:article:published_time", "datepublished", "pubdate", "publishdate",
               "publish-date", "parsely-pub-date", "sailthru.date", "dc.date.issued", "date")
 
@@ -158,6 +178,8 @@ class _Page(HTMLParser):
         self.open: dict[str, int] = {}     # 每種標籤目前開著幾個
         self.skip_n = 0                    # 開著的跳過區塊（nav、script…）數
         self.paywall_n = 0                 # 開著的付費牆區塊數
+        self.link_n = 0                    # 開著的 <a> 數
+        self._link_chars = 0               # 目前這段裡，在連結裡的字數（不算空白）
         self.containers: list[int] = []    # 開著的區塊（article / main / section / div）serial
         self.bodies: list[int] = []        # 開著的「文章本文」區塊 serial
         self.title = ""
@@ -196,6 +218,7 @@ class _Page(HTMLParser):
         self.open[tag] = self.open.get(tag, 0) + 1
         self.skip_n += e["skip"]
         self.paywall_n += e["paywall"]
+        self.link_n += tag == "a"
         if tag in _CONTAINERS:
             self.containers.append(e["serial"])
         if e["body"]:
@@ -206,6 +229,7 @@ class _Page(HTMLParser):
         self.open[e["tag"]] -= 1
         self.skip_n -= e["skip"]
         self.paywall_n -= e["paywall"]
+        self.link_n -= e["tag"] == "a"
         if self.containers and self.containers[-1] == e["serial"]:
             self.containers.pop()
         if self.bodies and self.bodies[-1] == e["serial"]:
@@ -248,7 +272,7 @@ class _Page(HTMLParser):
             self._pop_through("p")  # HTML 可以省略 </p>：下一個區塊開始就算上一段結束
         self._push(tag, a)
         if tag in _TEXT_TAGS and self._text is None and not self._skipping():
-            self._text, self._text_serial = [], self.serial
+            self._text, self._text_serial, self._link_chars = [], self.serial, 0
 
     def handle_endtag(self, tag):
         if not self._count():
@@ -275,8 +299,10 @@ class _Page(HTMLParser):
         self._text = None
         if not text or len(self.paras) >= textitem.MAX_PARAS * 2:
             return
+        solid = len(re.sub(r"\s+", "", text))
         self.paras.append({"text": text, "tag": tag, "container": self.containers[-1] if self.containers else 0,
-                           "body": self.bodies[0] if self.bodies else 0, "paywall": self.paywall_n > 0})
+                           "body": self.bodies[0] if self.bodies else 0, "paywall": self.paywall_n > 0,
+                           "link": self._link_chars / solid if solid else 0.0})
 
     def handle_data(self, data):
         if self.stopped:
@@ -290,6 +316,8 @@ class _Page(HTMLParser):
             return
         if self._text is not None and not self._skipping():
             self._text.append(data)
+            if self.link_n:
+                self._link_chars += len(re.sub(r"\s+", "", data))
 
 
 def _ld_articles(scripts: list[str]) -> list[dict]:
@@ -374,8 +402,31 @@ def _body(paras: list[dict], locked: bool = False) -> tuple[list[str], bool]:
             return [], walled
         best = max(score, key=score.get)
         chosen = [p for p in paras if p["container"] == best]
-    texts = [p["text"] for p in chosen if p["tag"] == "p" or len(p["text"]) <= MAX_FIELD]
+    texts = [p["text"] for p in _drop_furniture(chosen) if p["tag"] == "p" or len(p["text"]) <= MAX_FIELD]
     return texts, walled and (locked or any(p["paywall"] for p in chosen))
+
+
+def _label(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().rstrip(":：").strip().casefold()  # i18n-ok 全形冒號
+
+
+def _drop_furniture(paras: list[dict]) -> list[dict]:
+    """拿掉網站附在正文裡的東西（ticket 133）：
+    - 連結文字占 LINK_SHARE 以上的段落（別篇新聞的標題、「看更多」）
+    - 沒有字母、數字、中文字的段落（___）
+    - 整段是導覽字樣（_NAV）或網站固定句子（_BOILER）的段落
+    - 結尾標記（_END：延伸閱讀、Related articles、Disclaimer…）出現時，前面已經有一半以上的字，就從那裡截斷"""
+    total = sum(len(p["text"]) for p in paras)
+    out, before = [], 0
+    for p in paras:
+        label = _label(p["text"])
+        if label in _END and out and before * 2 >= total:
+            break
+        before += len(p["text"])
+        if p.get("link", 0) >= LINK_SHARE or not _ALNUM.search(p["text"]) or label in _NAV or _BOILER.search(p["text"]):
+            continue
+        out.append(p)
+    return out
 
 
 def _fit(paragraphs: list[str]) -> tuple[list[str], bool]:
