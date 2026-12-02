@@ -3275,5 +3275,6 @@
   "連續 {n} 次失敗": "Failed {n} times in a row",
   "還沒有": "Not yet",
   "還沒有 RSS 來源。加一個新聞網站的 RSS，之後新文章會自動匯入、翻譯和分類。": "No RSS feeds yet. Add a news site's RSS and new articles will be imported, translated and classified automatically.",
-  "最多 {max} 個來源。": "Up to {max} feeds."
+  "最多 {max} 個來源。": "Up to {max} feeds.",
+  "抓取失敗：{reason}": "Fetch failed: {reason}"
 }

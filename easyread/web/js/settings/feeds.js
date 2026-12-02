@@ -126,7 +126,9 @@ window.PR = window.PR || {};
       const r = await PR.api("/api/feeds/" + encodeURIComponent(id) + "/retry", { method: "POST", body: {} });
       if (r && r.feed) state.feeds = state.feeds.map((f) => (f.id === id ? r.feed : f));
       const n = (r && r.imported) || 0;
-      if (n || !quietWhenNone) PR.toast(esc(n ? PR.t("匯入 {n} 篇新文章。", { n }) : PR.t("沒有新文章。")));
+      if (r && r.feed && r.feed.error)  // 抓 feed 失敗時後端照樣回 200，原因在 feed.error
+        PR.toast(esc(PR.t("抓取失敗：{reason}", { reason: r.feed.error_message || T().failed })));
+      else if (n || !quietWhenNone) PR.toast(esc(n ? PR.t("匯入 {n} 篇新文章。", { n }) : PR.t("沒有新文章。")));
     } catch (e) {
       PR.toast(esc(e && e.status === 409 ? T().busy : errorText(e, T().opFailed)));
     }
@@ -182,6 +184,9 @@ window.PR = window.PR || {};
     render("#f-feed-url");
     fetchNow(feed.id, false);  // 新加的不用等排程：馬上抓第一輪（最新的 5 則）
   }
+
+  /* 測試用：流程函式和狀態（畫面不在時 render 什麼都不做） */
+  PR.settingsFeeds.flow = { state, load, add, remove, fetchNow };
 
   document.addEventListener("DOMContentLoaded", () => {
     const view = PR.$("#rss-view");
