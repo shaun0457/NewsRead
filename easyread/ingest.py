@@ -415,19 +415,39 @@ def _squash(s: str) -> str:
     return re.sub(r"[\s.\-_]+", "", s).casefold()
 
 
+_LATIN = re.compile(r"[a-z0-9]+")
+
+
 def _names_site(segment: str, names: list[str]) -> bool:
-    """這一段是不是媒體名稱：跟媒體名稱或網站主機名互相包含（不分大小寫、不看空白和點）。"""
+    """這一段是不是媒體名稱（不分大小寫、不看空白和點）。
+    跟名稱一樣就算；中文名稱出現在這段裡（「三立新聞網 SETN.COM」），或這段是中文名稱的開頭（「鉅亨網」對「鉅亨網新聞中心」）也算；
+    英文名稱要是這段開頭或結尾的整個字，其他字都不是小寫開頭（「CNN Politics」算，「What it means for Google」不算）。"""
     seg = _squash(segment)
-    return bool(seg) and any(n and (n in seg or seg in n) for n in names)
+    if not seg:
+        return False
+    words = [w for w in re.split(r"[\s.\-_]+", segment.strip()) if w]
+    for n in names:
+        if seg == n:
+            return True
+        if not _LATIN.fullmatch(n):
+            if n in seg or (len(seg) >= 3 and not _LATIN.fullmatch(seg) and n.startswith(seg)):
+                return True
+            continue
+        for i in range(1, len(words)):
+            for run, rest in ((words[:i], words[i:]), (words[-i:], words[:-i])):
+                if "".join(run).casefold() == n and not any(w[0].islower() for w in rest):
+                    return True
+    return False
 
 
 def clean_title(title: str, publisher: str, url: str) -> str:
     """去掉標題結尾的「｜版面｜媒體」：先拿掉媒體名稱那幾段，之後結尾剩下的版面名稱（_SECTIONS）也拿掉。
-    沒拿掉媒體名稱時版面名稱也不動（「- 財經」單獨出現時是版面，也只在它前面還有夠長的標題時才拿）；剩下的標題少於 4 個字就照原樣。"""
-    host = (urlsplit(url).hostname or "").removeprefix("www.")
-    brand = host.split(".")[-3] if host.endswith((".com.tw", ".co.uk", ".com.hk", ".co.jp")) and host.count(".") >= 2 else (host.split(".")[-2] if host.count(".") >= 1 else host)
-    names = [n for n in {_squash(publisher), _squash(brand)} if len(n) >= 2]
-    parts = [p for p in _TITLE_SEP.split(title)]
+    媒體名稱看 publisher 和網站名稱（site_of 的第一段）；英文名稱少於 3 個字母（FT、AP）不比，免得配到標題裡的字。
+    沒拿掉媒體名稱時，只有兩段的標題結尾是版面名稱才拿；剩下的標題少於 4 個字，或剩下的就是媒體名稱，照原樣。"""
+    brand = site_of(url).split(".")[0]
+    names = [n for n in {_squash(publisher), _squash(brand)} if len(n) >= (3 if _LATIN.fullmatch(n) else 2)]
+    body = title.strip().rstrip(" |-–—｜").strip()  # i18n-ok 標題分隔符號：結尾多一個分隔符號時先去掉
+    parts = _TITLE_SEP.split(body)
     if len(parts) < 2:
         return title
     keep = list(parts)
@@ -439,11 +459,11 @@ def clean_title(title: str, publisher: str, url: str) -> str:
         keep.pop()
     if len(keep) == len(parts):
         return title
-    main = title
+    main = body
     for p in parts[len(keep):][::-1]:
         main = main[: main.rfind(p)].rstrip(" |-–—｜")  # i18n-ok 標題分隔符號
     main = main.strip()
-    return main if len(main) >= 4 and not _names_site(main, names) else title
+    return main if len(main) >= 4 and _squash(main) not in names else title
 
 
 def extract(html: str, url: str) -> dict:

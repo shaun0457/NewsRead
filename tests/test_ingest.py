@@ -183,19 +183,42 @@ class ExtractTest(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(ingest.clean_title(title, publisher, url), want)
 
+    def test_clean_title_two_segment_section_label_goes(self):
+        self.assertEqual(ingest.clean_title("Apple vs Samsung - Tech", "Example Wire", "https://example.com/a"), "Apple vs Samsung")
+
     def test_clean_title_keeps_headlines_that_only_look_like_suffixes(self):
         cases = [
             ("Fed holds rates - again", "Example Wire", "https://example.com/a"),  # 小寫結尾是標題的一部分
-            ("Apple vs Samsung - Tech", "Example Wire", "https://example.com/a"),  # 只有兩段、結尾是版面名稱：拿掉
-            ("Example Wire | News", "Example Wire", "https://example.com/a"),  # 拿掉之後只剩媒體名稱：照原樣
+            ("Example Wire | News", "Example Wire", "https://example.com/a"),  # 拿掉之後只剩媒體名稱
             ("No separators here", "Example Wire", "https://example.com/a"),
             ("AI | 新聞", "Example Wire", "https://example.com/a"),  # 剩下的少於 4 個字
+            # 名稱只是標題裡某個字的一部分、或只是標題結尾的一個字：不算媒體名稱
+            ("Oil rallies - Saudi output cut lifts prices", "FT", "https://www.ft.com/a"),
+            ("Markets rally - Japan stocks hit record", "AP", "https://apnews.com/a"),
+            ("Nvidia bets on chips - AI", "Taiwan News", "https://www.taiwannews.com.tw/a"),
+            ("China trade deal - Taiwan", "Focus Taiwan", "https://focustaiwan.tw/a"),
+            ("Stocks fall - Times", "The New York Times", "https://www.nytimes.com/a"),
+            ("Markets wobble - What it means for Google", "Google News", "https://news.google.com/a"),
+            ("Fed signals - medium-term view", "Medium", "https://medium.com/a"),
+            # com.sg、co.kr：網站名稱是 businesstimes、yna，不是 com、co
+            ("Asian markets rally - Commodities lift oil", "", "https://www.businesstimes.com.sg/a"),
+            ("Kospi hits high - Economy rebounds", "", "https://en.yna.co.kr/a"),
         ]
-        self.assertEqual(ingest.clean_title(*cases[0]), "Fed holds rates - again")
-        self.assertEqual(ingest.clean_title(*cases[1]), "Apple vs Samsung")
-        self.assertEqual(ingest.clean_title(*cases[2]), "Example Wire | News")
-        self.assertEqual(ingest.clean_title(*cases[3]), "No separators here")
-        self.assertEqual(ingest.clean_title(*cases[4]), "AI | 新聞")
+        for title, publisher, url in cases:
+            with self.subTest(title=title):
+                self.assertEqual(ingest.clean_title(title, publisher, url), title)
+
+    def test_clean_title_finds_the_site_in_more_shapes(self):
+        cases = [
+            ("Singapore budget - Zaobao", "", "https://www.zaobao.com.sg/a", "Singapore budget"),
+            ("Reuters poll: X - Y | Reuters", "Reuters", "https://www.reuters.com/a", "Reuters poll: X - Y"),  # 標題裡提到媒體名稱
+            ("CNN poll shows lead - CNN Politics", "CNN", "https://edition.cnn.com/a", "CNN poll shows lead"),
+            ("範例晶圓廠大漲 - 範例網", "範例網新聞中心", "https://news.example.com/a", "範例晶圓廠大漲"),  # 中文名稱的開頭
+            ("範例市場觀察：台股｜財經｜", "", "https://news.example.com.tw/a", "範例市場觀察：台股"),  # 結尾多一個分隔符號
+        ]
+        for title, publisher, url, want in cases:
+            with self.subTest(title=title):
+                self.assertEqual(ingest.clean_title(title, publisher, url), want)
 
     def test_extract_cleans_the_og_title(self):
         html = ('<html><head><meta property="og:title" content="範例晶圓廠擴產 | 財經 | 範例新聞網">'
