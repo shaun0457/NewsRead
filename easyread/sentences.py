@@ -19,7 +19,11 @@ MATH_SPANS = re.compile(
 )
 # 句号后面跟着这些缩写不算断句（Fig. 3、et al. (2020)、e.g. the …）
 _ABBR = {"e.g", "i.e", "al", "fig", "figs", "eq", "eqs", "sec", "secs", "tab", "ref", "refs", "vs", "cf", "etc", "resp",
-         "approx", "no", "dr", "mr", "ms", "prof", "st", "app", "ch", "thm", "lem", "def", "prop", "cor", "viz", "ca"}
+         "approx", "no", "dr", "mr", "ms", "prof", "st", "app", "ch", "thm", "lem", "def", "prop", "cor", "viz", "ca",
+         # 新聞常見（ticket 127）：頭銜、月份、上下午、公司、國名縮寫
+         "mrs", "rep", "reps", "sen", "gov", "gen", "lt", "col", "sgt", "capt", "adm", "pres", "jr", "sr", "rev", "hon",
+         "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+         "a.m", "p.m", "inc", "corp", "co", "ltd", "llc", "plc", "bros", "u.s", "u.k", "u.n", "e.u"}
 
 
 def u16(s: str) -> int:
@@ -75,10 +79,40 @@ def unmark(text: str) -> tuple[str, list[int] | None]:
     return out, None if empty or not ends else ends
 
 
+def _bare_marks(text: str) -> bool:
+    """公式和程式碼以外還有 ‖。"""
+    if MARK not in text:
+        return False
+    spans = [m.span() for pattern in (CODE, MATH_SPANS) for m in pattern.finditer(text)]
+    return any(c == MARK and not any(a <= i < b for a, b in spans) for i, c in enumerate(text))
+
+
+def drop_marks(text: str) -> str:
+    """去掉公式和程式碼以外剩下的 ‖（unmark 沒當成句界的，例如模型跟著英文把句界插在「眾議員‖Gregory」）。
+    旁邊是全形標點時連空白一起去掉；原本有空白、或兩邊都是英數字時留一個空白；其他（貼著中文）直接去掉。"""
+    if not _bare_marks(text):
+        return text
+    spans = [m.span() for pattern in (CODE, MATH_SPANS) for m in pattern.finditer(text)]
+    out, last = [], 0
+    for m in re.finditer(r"\s*" + MARK + r"\s*", text):
+        i = m.start() + m.group(0).index(MARK)
+        if any(a <= i < b for a, b in spans):
+            continue
+        before, after = text[m.start() - 1:m.start()], text[m.end():m.end() + 1]
+        punct = any(ch and ("　" <= ch <= "〿" or "＀" <= ch <= "￯") for ch in (before, after))  # i18n-ok 中日韓標點、全形字的範圍
+        spaced = m.group(0) != MARK or (before.isascii() and after.isascii())
+        out.append(text[last:m.start()] + (" " if before and after and spaced and not punct else ""))
+        last = m.end()
+    out.append(text[last:])
+    return "".join(out)
+
+
 def _pair(en: str, zh: str):
-    """返回（干净的 en、干净的 zh、sents 或 None）。"""
+    """返回（干净的 en、干净的 zh、sents 或 None）。英文沒有剩下的 ‖，譯文剩下的 ‖ 就是錯插的句界：去掉，這段不記 sents。"""
     en2, ee = unmark(en)
     zh2, ze = unmark(zh)
+    if not _bare_marks(en2) and _bare_marks(zh2):
+        return en2, drop_marks(zh2), None
     if has_fence(en2) or has_fence(zh2):
         return en2, zh2, None  # Sentence spans cannot wrap a <pre> block.
     if ee and ze and len(ee) == len(ze):
@@ -176,6 +210,8 @@ def mark_en(text: str, sents=None) -> tuple[str, list[int]]:
 def zh_sents(en: str, en_ends: list[int], zh_marked: str):
     """英文是程序切的，模型照着在译文里插 ‖：返回（干净的译文、sents 或 None）。"""
     zh, ze = unmark(zh_marked)
+    if not _bare_marks(en) and _bare_marks(zh):  # 錯插的句界（見 drop_marks）：去掉，位置會動，這段不記 sents
+        return drop_marks(zh), None
     if en_ends and ze and len(ze) == len(en_ends):
         return zh, [[a, b] for a, b in zip(en_ends, ze)] + [[u16(en), u16(zh)]]
     return zh, None

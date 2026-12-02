@@ -87,6 +87,30 @@ class SplitTest(unittest.TestCase):
         self.assertTrue(sentences.valid({"en": en, "zh": zh, "sents": sents}))
         self.assertIsNone(sentences.zh_sents(en, cut, "第一。‖第二第三。")[1])
 
+    def test_split_en_skips_news_abbreviations(self):  # ticket 127
+        t = ("Rep. Gregory Meeks spoke on Dec. 1 at 9:35 a.m. ET. The U.S. Commerce Department and Nvidia Corp. agreed. "
+             "Sen. Warren objected.")
+        ends = sentences.split_en(t)
+        self.assertEqual([t[:e].split()[-1] for e in ends], ["ET.", "agreed."])
+
+    def test_stray_marks_left_in_the_translation_are_dropped(self):  # ticket 127
+        en = "A b. C d. E f."
+        cut = sentences.split_en(en)
+        zh, sents = sentences.zh_sents(en, cut, "作證之後發出。 ‖ 眾議員‖Gregory Meeks 表示屬實。 ‖ 市值在 11 月‖ 20 日上午 9:35 ‖（美東時間）降。")
+        self.assertEqual(zh, "作證之後發出。眾議員Gregory Meeks 表示屬實。市值在 11 月 20 日上午 9:35（美東時間）降。")
+        self.assertIsNone(sents)  # 位置動了，這段不記 sents
+        b = {"id": "p", "type": "para", "en": "A b. ‖ C d.", "zh": "甲。‖乙‖丙。"}
+        sentences.attach([b])
+        self.assertEqual((b["en"], b["zh"]), ("A b. C d.", "甲。乙丙。"))
+        self.assertNotIn("sents", b)
+
+    def test_norms_stay_when_the_english_has_them_too(self):
+        b = {"id": "p", "type": "para", "en": "The norm ‖w‖ is small. ‖ Done.", "zh": "範數 ‖w‖ 很小。‖完成。"}
+        sentences.attach([b])
+        self.assertEqual(b["zh"], "範數 ‖w‖ 很小。完成。")
+        self.assertEqual(sentences.drop_marks("設 $\\|x‖$ 很小"), "設 $\\|x‖$ 很小")  # 公式裡的不動
+        self.assertEqual(sentences.drop_marks("x a‖b"), "x a b")
+
     def test_mark_en_follows_stored_sents(self):
         b = {"en": "A b. C d.", "zh": "甲。乙。", "sents": [[4, 2], [9, 4]]}
         self.assertEqual(sentences.mark_en(b["en"], b["sents"])[0], "A b. ‖ C d.")
