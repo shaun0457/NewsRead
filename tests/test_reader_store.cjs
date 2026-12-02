@@ -113,3 +113,15 @@ test("ink strokes persist independently and deletion prevents a delayed replay",
   assert.equal(PR.exportOps().ops.filter(op => op.op.startsWith("ink")).length, 1);
   assert.equal(PR.exportOps().ops.find(op => op.op === "ink_del").id, "i1");
 });
+
+// Ticket 151：新聞（沒有 PDF）不給 source.pdf 連結，「關於」和原頁面板就不顯示「打开原 PDF」
+test("no PDF link for items without a PDF; papers keep theirs", () => {
+  let noPdf = true;
+  const PR = { t: (s) => s, uid: () => "client", nowIso: () => "2026-10-01T00:00:00Z", emit() {}, ls: { get: (k, d) => d, set() { return true; } }, noPdf: () => noPdf };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../easyread/web/js/reader/store.js"), "utf8"), {
+    window: { PR, addEventListener() {} }, location: { pathname: "/read/w1" }, document: { getElementById: () => null }, setTimeout() {}, clearTimeout() {},
+  });
+  assert.equal(PR.pdfUrl(1), "");
+  noPdf = false;
+  assert.equal(PR.pdfUrl(3), "/p/w1/source.pdf#page=3");
+});

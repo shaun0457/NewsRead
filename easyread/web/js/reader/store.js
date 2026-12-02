@@ -208,7 +208,8 @@
   };
 
   PR.imageUrl = (rel) => (mode === "static" ? S.images[rel] || "" : "/p/" + PR.pid + "/" + rel);
-  PR.pdfUrl = (page) => (mode === "static" ? "" : "/p/" + PR.pid + "/source.pdf#page=" + page);
+  /* 沒有 PDF 的（新聞，kind = text）也回空字串：「關於」和原頁面板看到空網址就不放「打开原 PDF」（ticket 151） */
+  PR.pdfUrl = (page) => (mode === "static" || (PR.noPdf && PR.noPdf()) ? "" : "/p/" + PR.pid + "/source.pdf#page=" + page);
   PR.canAsk = () => mode === "server" && S.engine && S.engine !== "none";
 
   /* ---------- 轮询：翻译方追加讨论/译文、后台翻译进度、另一个标签页改了笔记 ---------- */
