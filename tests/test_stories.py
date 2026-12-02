@@ -50,6 +50,36 @@ class Matching(StoryTest):
         self.assertNotEqual(self.story(a), self.story(b))
         self.assertNotEqual(self.story(c), self.story(d))
 
+    def test_template_titles_about_different_companies_or_days_stay_apart(self):  # gate F1
+        pairs = [("甲興電子10月營收年增三成創同期新高", "乙聯科技10月營收年增三成創同期新高"),  # i18n-ok 測試資料
+                 ("台股盤前要聞 11/12 範例外資動向", "台股盤前要聞 11/13 範例外資動向"),  # i18n-ok 測試資料
+                 ("ExampleCo shares rise 3% after earnings beat", "OtherCo shares rise 3% after earnings beat")]
+        for k, (one, two) in enumerate(pairs):
+            a = self.news(one, f"a{k}.example.test")
+            b = self.news(two, f"b{k}.example.test")
+            self.assertNotEqual(self.story(a), self.story(b), (one, two))
+        for one, two in pairs:
+            self.assertGreaterEqual(stories.similarity(stories.tokens(one), stories.tokens(two)), stories.THRESHOLD)  # 只看相似度會合錯
+        self.assertEqual(stories.lead("《範例特報》範例科技營收"), "範例")  # i18n-ok 開頭的欄目標籤不算主詞
+        self.assertEqual(stories.lead("【公告】The Example Co"), "example")  # i18n-ok 測試資料
+        self.assertEqual(stories.lead("《》"), "")
+
+    def test_numbers_must_not_conflict_but_one_side_may_add_detail(self):
+        same = stories.score({"範例", "10", "營收"}, "範例", {"範例", "10", "38%", "營收"}, "範例")  # i18n-ok 測試資料
+        clash = stories.score({"範例", "10", "營收"}, "範例", {"範例", "11", "營收"}, "範例")  # i18n-ok 測試資料
+        self.assertGreater(same, 0)
+        self.assertEqual(clash, 0)
+
+    def test_a_site_series_does_not_chain_through_a_portal_copy(self):  # gate F2
+        first = "《強勢美股特報》AAA,BBB,CCC,DDD等10檔"  # i18n-ok 測試資料
+        a = self.news(first, "a.example.test", hours=5)
+        b = self.news(first, "portal.example.test", hours=4)  # 入口網站轉載：跟 a 合併
+        self.assertEqual(self.story(a), self.story(b))
+        c = self.news("《強勢美股特報》AAA,EEE,FFF,GGG等10檔", "a.example.test", hours=1)  # i18n-ok 同站的下一期
+        self.assertNotEqual(self.story(c), self.story(a))
+        self.assertFalse(self.index.join_story(c, self.story(a), source="a.example.test"))  # 寫入前再查一次
+        self.assertTrue(self.index.join_story(c, self.story(a)))  # 沒給網站時照舊
+
     def test_reports_more_than_a_day_apart_stay_apart(self):
         a = self.news(WIRE, "a.example.test", hours=30)
         b = self.news(WIRE, "b.example.test", hours=1)

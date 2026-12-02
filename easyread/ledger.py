@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS story_keys (
   item_id TEXT PRIMARY KEY,
   source TEXT NOT NULL,
   at REAL NOT NULL,
-  tokens TEXT NOT NULL
+  tokens TEXT NOT NULL,
+  lead TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS story_keys_at ON story_keys(at);
 CREATE TABLE IF NOT EXISTS ledger (
@@ -270,9 +271,10 @@ class Index:
             row = db.execute("SELECT story_id FROM item_story WHERE item_id=?", (item_id,)).fetchone()
             return row["story_id"] if row else None
 
-    def join_story(self, item_id: str, story_id: str) -> bool:
+    def join_story(self, item_id: str, story_id: str, source: str | None = None) -> bool:
         """把這則移進另一個 Story（不同媒體報導同一件事）。只改 item_story，帳本裡既有判斷引用的 Item 不動。
         只移「自己一個」的 Story 裡的那則：已經跟別則合在一起的不拆開重組。這則比 Story 原本的第一則早，就改記這則為第一則。
+        給了 source（stories.py 的網站）時，Story 裡已經有同一個網站的報導就不移（同站的不合併，寫入前再查一次）。
         回傳有沒有移。"""
         with self._write() as db:
             row = db.execute("SELECT story_id FROM item_story WHERE item_id=?", (item_id,)).fetchone()
@@ -281,6 +283,9 @@ class Index:
                 return False
             mates = db.execute("SELECT COUNT(*) FROM item_story WHERE story_id=?", (row["story_id"],)).fetchone()[0]
             if mates != 1:
+                return False
+            if source and db.execute("SELECT 1 FROM item_story m JOIN story_keys k ON k.item_id=m.item_id "
+                                     "WHERE m.story_id=? AND k.source=? AND m.item_id<>?", (story_id, source, item_id)).fetchone():
                 return False
             mine = db.execute("SELECT first_published_at FROM stories WHERE id=?", (row["story_id"],)).fetchone()
             published = mine["first_published_at"] if mine else ""
