@@ -146,7 +146,7 @@ test("detail panel displays archived banner and actions for archived paper", () 
   PR.renderDetail();
   const detailHtml = node("#detail").innerHTML;
   assert.ok(detailHtml.includes('class="archived-banner"'));
-  assert.ok(detailHtml.includes('此論文目前已封存，不會出現在文獻庫清單中。'));
+  assert.ok(detailHtml.includes('這則資料已封存，不會出現在資料庫清單中。'));
   assert.ok(detailHtml.includes('data-d="unarchive"'));
   assert.ok(detailHtml.includes('data-d="archive"'));
 });

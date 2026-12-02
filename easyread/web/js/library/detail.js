@@ -65,7 +65,7 @@
     const i = L.byId(L.selected);
     if (!i) { box.innerHTML = ""; return; }
     if (i.load_error) {
-      box.innerHTML = '<div class="detail-head"><span>' + PR.t("论文详情") +
+      box.innerHTML = '<div class="detail-head"><span>' + PR.t("資料詳情") +
         '</span><button class="detail-close" data-d="close" title="' + PR.t("收起（Esc）") + '">' + PR.icon("x", "sm") +
         '</button></div><div class="detail-inner"><p class="err">' + PR.esc(i.load_error) +
         '</p><a class="btn line" href="/p/' + i.id + '/source.pdf" target="_blank" rel="noopener">' +
@@ -81,15 +81,15 @@
     const allCats = typeof L.cats === "function" ? L.cats() : (L.side && L.side.cats ? L.side.cats : []);
     const catLabel = (c) => PR.catTree ? PR.catTree.label(c) : c;
     const cats = allCats.map((c) => '<button class="catchip' + ((i.tags || []).includes(c) ? " on" : "") + '" data-cattoggle="' + PR.esc(c) + '">' + PR.icon((i.tags || []).includes(c) ? "check" : "folder", "sm") + PR.esc(catLabel(c)) + "</button>").join("");
-    box.innerHTML = '<div class="detail-head"><span>' + PR.t("论文详情") + '</span><button class="detail-close" data-d="close" title="' + PR.t("收起（Esc）") + '">' + PR.icon("x", "sm") + "</button></div>" +
+    box.innerHTML = '<div class="detail-head"><span>' + PR.t("資料詳情") + '</span><button class="detail-close" data-d="close" title="' + PR.t("收起（Esc）") + '">' + PR.icon("x", "sm") + "</button></div>" +
       '<div class="detail-inner">' +
-      (i.archived ? '<div class="archived-banner">' + PR.icon("archive", "sm") + '<span>' + PR.t("此論文目前已封存，不會出現在文獻庫清單中。") + '</span><button class="btn sm accent" data-d="unarchive">' + PR.t("恢復論文") + '</button></div>' : "") +
+      (i.archived ? '<div class="archived-banner">' + PR.icon("archive", "sm") + '<span>' + PR.t("這則資料已封存，不會出現在資料庫清單中。") + '</span><button class="btn sm accent" data-d="unarchive">' + PR.t("恢復") + '</button></div>' : "") +
       '<div class="cover">' + thumb + '<div class="actions">' +
       '<a class="btn accent" href="/read/' + i.id + '">' + PR.icon("book", "sm") + readLabel + "</a>" +
       '<a class="btn line" href="/p/' + i.id + '/source.pdf" target="_blank" rel="noopener">' + PR.icon("pdf", "sm") + PR.t("打开原 PDF") + "</a>" +
       '<div class="act-row"><button class="btn line" data-d="cite" title="' + PR.t("复制参考文献格式：GB/T 7714、APA、BibTeX") + '">' + PR.icon("copy", "sm") + PR.t("复制引用") + "</button>" +
       '<button class="btn icon line" data-d="star" title="' + PR.t("星标（S）") + '" style="color:' + (i.starred ? "#c9a24a" : "") + '">' + PR.icon("star", "sm").replace('class="i sm"', 'class="i sm"' + (i.starred ? ' style="fill:currentColor"' : "")) + "</button>" +
-      '<button class="btn icon line' + (i.archived ? " on" : "") + '" data-d="archive" title="' + (i.archived ? PR.t("移出封存（恢復）") : PR.t("封存論文（移出看板）")) + '">' + PR.icon("archive", "sm") + "</button>" +
+      '<button class="btn icon line' + (i.archived ? " on" : "") + '" data-d="archive" title="' + (i.archived ? PR.t("移出封存（恢復）") : PR.t("封存（移出清單）")) + '">' + PR.icon("archive", "sm") + "</button>" +
       '<button class="btn icon line" data-d="more" title="' + PR.t("更多：导出、打开文件夹、回收站") + '">' + PR.icon("more", "sm") + "</button></div></div></div>" +
       titleFields(i) +
       '<div class="cats">' + cats + '<button class="catchip add" data-d="newcat">' + PR.icon("plus", "sm") + PR.t("新分类") + "</button>" +
@@ -219,7 +219,7 @@
       { label: PR.t("打开原 PDF"), icon: "pdf", fn: () => window.open("/p/" + id + "/source.pdf") },
       "-",
       { label: i.starred ? PR.t("取消星标") : PR.t("加星标"), icon: "star", kbd: "S", fn: () => L.patch(id, { starred: !i.starred }) },
-      { label: i.archived ? PR.t("移出封存（恢復）") : PR.t("封存論文"), icon: "archive", fn: () => {
+      { label: i.archived ? PR.t("移出封存（恢復）") : PR.t("封存"), icon: "archive", fn: () => {
         const willArchive = !i.archived;
         L.patch(id, { archived: willArchive });
         PR.toast(willArchive ? PR.t("已移至封存區") : PR.t("已解除封存，恢復當時狀態"));

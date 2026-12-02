@@ -3280,5 +3280,22 @@
   "還沒有": "Not yet",
   "還沒有 RSS 來源。加一個新聞網站的 RSS，之後新文章會自動匯入、翻譯和分類。": "No RSS feeds yet. Add a news site's RSS and new articles will be imported, translated and classified automatically.",
   "最多 {max} 個來源。": "Up to {max} feeds.",
-  "抓取失敗：{reason}": "Fetch failed: {reason}"
+  "抓取失敗：{reason}": "Fetch failed: {reason}",
+  "全部資料": "All items",
+  "資料庫載入逾時，請重試": "The library took too long to load. Please retry",
+  "資料庫資料不完整，請重試": "The library response is incomplete. Please retry",
+  "資料庫載入失敗": "Could not load the library",
+  "正在更新資料庫…": "Updating the library…",
+  "正在載入資料庫…": "Loading the library…",
+  "可以將已看完或暫時不需要的資料拖曳到左側「已封存」，或在選單中封存。": "Drag finished or inactive items to Archived in the sidebar, or archive them from the menu.",
+  "沒有符合條件的資料": "No matching items",
+  "資料詳情": "Item details",
+  "這則資料已封存，不會出現在資料庫清單中。": "This item is archived and does not appear in the library list.",
+  "封存（移出清單）": "Archive (remove from the list)",
+  "勾選幾則資料，一起放進分類、翻譯、匯出引用（Ctrl/⌘ + 點資料也行）": "Pick several items to file, translate or cite together (or Ctrl/⌘ + click an item)",
+  "已選 {n} 則": "{n} selected",
+  "（{n} 則不在目前清單）": "({n} not in this list)",
+  "選取的資料都已譯完或正在翻譯": "The selected items are already translated or in progress",
+  "選取的資料都已經在封存區了": "Selected items are already archived",
+  "選取的資料不在封存區": "Selected items are not archived"
 }

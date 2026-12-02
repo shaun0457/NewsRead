@@ -49,6 +49,20 @@ class RenameTest(unittest.TestCase):
             html = (ROOT / "easyread/web" / page).read_text(encoding="utf-8")
             self.assertIn("<title>NewsRead</title>", html, page)
 
+    def test_library_page_shows_the_newsread_brand_and_news_wording(self):  # ticket 142
+        html = (ROOT / "easyread/web/library.html").read_text(encoding="utf-8")
+        self.assertIn("<span>News<b>Read</b></span>", html)
+        self.assertNotIn("Paper<b>Read</b>", html)
+        self.assertIn('<h1 id="viewTitle">全部資料</h1>', html)  # i18n-ok 測試資料
+        # 歡迎畫面、匯入論文按鈕等資料庫首頁改版（Mockup 確認後）；引用格式本來就是論文用語
+        later = {"导入论文", "把英文论文，读成舒服的中文", "没有现成的论文？试试", "GB/T 7714 · 中文论文、学位论文", "APA · 英文论文常用"}  # i18n-ok 測試資料
+        for rel in ("app.js", "detail.js", "batch.js"):
+            js = (ROOT / "easyread/web/js/library" / rel).read_text(encoding="utf-8")
+            keys = set(re.findall(r'PR\.t\("([^"]*)"', js))
+            left = {k for k in keys - later if re.search("论文|論文|文献库|文獻庫", k)}  # i18n-ok 測試資料
+            self.assertEqual(left, set(), rel)
+        self.assertIn('PR.t("{n} 則"', (ROOT / "easyread/web/js/library/app.js").read_text(encoding="utf-8"))  # i18n-ok 測試資料
+
     def test_desktop_shell_recognises_the_backend_ready_line(self):
         launch = (ROOT / "easyread/launch.py").read_text(encoding="utf-8")
         line = re.search(r'print\(f"(NewsRead 已啟動)：', launch)

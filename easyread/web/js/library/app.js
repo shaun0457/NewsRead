@@ -70,7 +70,7 @@
       const deadline = new Promise((resolve, reject) => {
         timer = setTimeout(() => {
           timedOut = true;
-          reject(new Error(PR.t("文献库加载超时，请重试")));
+          reject(new Error(PR.t("資料庫載入逾時，請重試")));
           controller.abort();
         }, 10000);
       });
@@ -78,7 +78,7 @@
         responded = true;
         const d = await r.json();
         if (!r.ok) throw new Error(d.error || PR.t("请求失败 {status}", { status: r.status }));
-        if (!validData(d)) throw new Error(PR.t("文献库数据不完整，请重试"));
+        if (!validData(d)) throw new Error(PR.t("資料庫資料不完整，請重試"));
         return d;
       });
       const d = await Promise.race([request, deadline]);
@@ -93,7 +93,7 @@
       return true;
     } catch (e) {
       if (seq !== loadSeq) return false;
-      L.loadErrorTitle = responded || timedOut ? PR.t("文献库加载失败") : PR.t("连不上本地服务");
+      L.loadErrorTitle = responded || timedOut ? PR.t("資料庫載入失敗") : PR.t("连不上本地服务");
       L.loadStatus = "error"; L.loadError = e.message || String(e); L.render();
       pollT = setTimeout(() => L.load(), retryMs);
       retryMs = Math.min(retryMs * 2, 15000);
@@ -191,8 +191,8 @@
     PR.renderSide();
     const list = filtered();
     const view = L.VIEWS.find((v) => v[0] === L.view) || L.VIEWS[0];
-    PR.$("#viewTitle").textContent = L.tag ? (PR.catTree ? PR.catTree.label(L.tag) : L.tag) : L.view === "all" ? PR.t("全部论文") : view[1];
-    PR.$("#count").textContent = PR.t("{n} 篇", { n: list.length });
+    PR.$("#viewTitle").textContent = L.tag ? (PR.catTree ? PR.catTree.label(L.tag) : L.tag) : L.view === "all" ? PR.t("全部資料") : view[1];
+    PR.$("#count").textContent = PR.t("{n} 則", { n: list.length });
     PR.renderBatch && PR.renderBatch(list);
     PR.renderStopAll && PR.renderStopAll();
     const status = L.loadStatus !== "ready" && L.items.length ? '<div class="up-status" role="status">' + loadHtml() + "</div>" : "";
@@ -201,14 +201,14 @@
     else PR.renderDetail && PR.renderDetail();
   };
   function loadHtml() {
-    if (L.loadStatus === "error") return (L.loadErrorTitle || PR.t("文献库加载失败")) + " · " + PR.esc(L.loadError) +
+    if (L.loadStatus === "error") return (L.loadErrorTitle || PR.t("資料庫載入失敗")) + " · " + PR.esc(L.loadError) +
       ' <button class="btn sm line" data-library-retry>' + PR.t("重试") + "</button>";
-    return '<span class="spin"></span> ' + (L.items.length ? PR.t("正在更新文献库…") : PR.t("正在加载文献库…"));
+    return '<span class="spin"></span> ' + (L.items.length ? PR.t("正在更新資料庫…") : PR.t("正在載入資料庫…"));
   }
   function emptyHtml() {
-    if (L.view === "archived") return '<div class="empty-state"><div class="big">' + PR.t("封存区是空的") + "</div>" + PR.t("可以將已看完或暫不需要的論文拖曳到左側「已封存」，或在選單中封存。") + "</div>";
+    if (L.view === "archived") return '<div class="empty-state"><div class="big">' + PR.t("封存区是空的") + "</div>" + PR.t("可以將已看完或暫時不需要的資料拖曳到左側「已封存」，或在選單中封存。") + "</div>";
     if (!L.items.length && L.loadStatus !== "ready") return '<div class="empty-state" role="status">' + loadHtml() + "</div>";
-    if (L.items.length) return '<div class="empty-state"><div class="big">' + PR.t("没有符合条件的论文") + "</div>" + PR.t("换个关键词或筛选试试。") + "</div>";
+    if (L.items.length) return '<div class="empty-state"><div class="big">' + PR.t("沒有符合條件的資料") + "</div>" + PR.t("换个关键词或筛选试试。") + "</div>";
     const ok = L.engineReady;
     return '<div class="welcome">' + PR.logo("hero") + "<h2>" + PR.t("把英文论文，读成舒服的中文") + "</h2>" +
       '<p class="sub">' + PR.t("导入 PDF，后台逐页翻译；公式、表格照原文排好，随时对照原文，边读边划线、记笔记、提问。") + "</p>" +

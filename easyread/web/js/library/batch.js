@@ -31,7 +31,7 @@
   /* ---------- 表头 ---------- */
   const head = PR.$(".list-head"), bar = PR.$("#batchBar"), pickBtn = PR.$("#pickBtn");
   pickBtn.innerHTML = PR.icon("check", "sm") + PR.t("批量操作");
-  pickBtn.title = PR.t("勾选几篇论文，一起放进分类、翻译、导出引用（Ctrl/⌘ + 点论文也行）");
+  pickBtn.title = PR.t("勾選幾則資料，一起放進分類、翻譯、匯出引用（Ctrl/⌘ + 點資料也行）");
   const tool = (act, label, icon, title) => '<button class="btn sm line" data-b="' + act + '"' + (title ? ' title="' + PR.esc(title) + '"' : "") + ">" + (icon ? PR.icon(icon, "sm") : "") + label + "</button>";
 
   PR.renderBatch = function (list) {
@@ -42,8 +42,8 @@
     if (!L.picking) { bar.innerHTML = ""; return; }
     const n = L.picked.size, shown = list.filter((i) => L.picked.has(i.id)).length, hiddenN = n - shown;
     bar.innerHTML = '<label class="pick-all" title="' + PR.t("全选 / 取消全选当前列表（Ctrl/⌘ + A）") + '"><input type="checkbox" data-b="all"' + (list.length && shown === list.length ? " checked" : "") + ">" +
-      "<span>" + (n ? PR.t("已选 {n} 篇", { n }) : PR.t("全选")) + "</span></label>" +
-      (hiddenN ? '<span class="pick-hidden" title="' + PR.t("在别的分类或搜索结果里勾的，也会一起处理") + '">' + PR.t("（{n} 篇不在当前列表）", { n: hiddenN }) + "</span>" : "") +
+      "<span>" + (n ? PR.t("已選 {n} 則", { n }) : PR.t("全选")) + "</span></label>" +
+      (hiddenN ? '<span class="pick-hidden" title="' + PR.t("在别的分类或搜索结果里勾的，也会一起处理") + '">' + PR.t("（{n} 則不在目前清單）", { n: hiddenN }) + "</span>" : "") +
       '<span class="grow"></span><div class="batch-tools"' + (n ? "" : " data-empty") + ">" +
       tool("cat", PR.t("加入分类"), "folder") +
       (L.tag || L.view === "starred" ? tool("uncat", PR.t("移出“{name}”", { name: L.tag ? PR.catTree.leaf(L.tag) : PR.t("星标") }), "x") : "") +
@@ -114,7 +114,7 @@
     const its = pickedItems();
     const todo = its.filter((i) => !busy(i) && (i.en_pages || !(i.pages && i.done_pages >= i.pages)));
     const skip = its.length - todo.length;
-    if (!todo.length) return PR.toast(PR.t("选中的论文都已译完或正在翻译"));
+    if (!todo.length) return PR.toast(PR.t("選取的資料都已譯完或正在翻譯"));
     if (!(await PR.confirm({ title: PR.t("翻译这 {n} 篇？", { n: todo.length }), body: PR.t("会按顺序排队，只译还没译的页，消耗模型额度。") + (skip ? PR.t("另有 {n} 篇已译完或正在翻译，跳过。", { n: skip }) : ""), ok: PR.t("开始翻译"), at }))) return;
     if (PR.quotaGuard) PR.quotaGuard.remind({ jobs: todo.map((i) => i.job) });  // 手動按的翻譯照跑，額度超過門檻時先提醒（ticket 68）
     let failed = 0;
@@ -145,7 +145,7 @@
   function archiveAll() {
     const its = pickedItems();
     const toArchive = its.filter((i) => !i.archived);
-    if (!toArchive.length) return PR.toast(PR.t("所选论文都已经在封存区了"));
+    if (!toArchive.length) return PR.toast(PR.t("選取的資料都已經在封存區了"));
     L.patchMany(toArchive.map((i) => [i.id, { archived: true }]));
     PR.toast(PR.t("已封存 {n} 篇", { n: toArchive.length }));
     L.endPick();
@@ -154,7 +154,7 @@
   function unarchiveAll() {
     const its = pickedItems();
     const toRestore = its.filter((i) => i.archived);
-    if (!toRestore.length) return PR.toast(PR.t("所选论文未在封存区"));
+    if (!toRestore.length) return PR.toast(PR.t("選取的資料不在封存區"));
     L.patchMany(toRestore.map((i) => [i.id, { archived: false }]));
     PR.toast(PR.t("已解除封存 {n} 篇，恢復當時狀態", { n: toRestore.length }));
     L.endPick();
@@ -209,7 +209,7 @@
     PR.menu(at, [
       { label: PR.t("加入分类…"), icon: "folder", fn: () => catMenu(at) },
       ...(L.tag || L.view === "starred" ? [{ label: PR.t("移出“{name}”", { name: L.tag ? PR.catTree.leaf(L.tag) : PR.t("星标") }), icon: "x", fn: removeCurrent }] : []),
-      ...(L.view === "archived" ? [{ label: PR.t("移出封存（恢復）"), icon: "archive", fn: unarchiveAll }] : [{ label: PR.t("封存論文"), icon: "archive", fn: archiveAll }]),
+      ...(L.view === "archived" ? [{ label: PR.t("移出封存（恢復）"), icon: "archive", fn: unarchiveAll }] : [{ label: PR.t("封存"), icon: "archive", fn: archiveAll }]),
       { label: PR.t("切换状态…"), icon: "book", fn: () => statusMenu(at) },
       { label: PR.t("翻译"), icon: "sparkle", fn: () => translateAll(at) },
       ...(pickedItems().some(L.modelBusy) ? [{ label: PR.t("停止翻译"), icon: "stop", fn: () => PR.stopJobs(pickedItems(), at) }] : []),
