@@ -469,6 +469,13 @@ window.PR = window.PR || {};
     } catch (e) { /* 名單讀不到也能看因果鏈；新增時下拉選單是空的 */ }
   }
 
+  /* 名單回來之後：出處要等資料名單才有標題，所以重畫；表單開著時不重畫（會清掉打到一半的內容），只更新標題 */
+  function afterLists() {
+    if (S.view && !S.editing) { render(); return; }
+    const t = PR.$("#title");
+    if (t) t.textContent = S.title;
+  }
+
   const chainUrl = () => "/api/themes/" + encodeURIComponent(S.id) + "/chain";
 
   /* 新增或修改一環時被擋：讀新版、表單和打的內容留著；要改的那一環在新版裡找不到時改成新增。讀不到新版就留在舊版，下次重送再試 */
@@ -612,11 +619,11 @@ window.PR = window.PR || {};
       const b = PR.$("[data-act=compare]", root);
       if (b) b.setAttribute("aria-expanded", "true");
     });
-    loadLists().then(() => { if (S.view && !S.editing) render(); else { const t = PR.$("#title"); if (t) t.textContent = S.title; } });  // 出處要等資料名單才有標題
+    loadLists().then(afterLists);
     load();
   }
 
   PR.themeChain = { sourceView, shareView, nodeText, pending, blankDraft, toDraft, payload, fieldKey, capChoices, entityIsCompany,
-                    matchLink, cmpRows, viewHtml, act, submit, anyAi, previewRows, previewHtml, MAX_CHOICES, MAX_LINKS, state: S };
+                    matchLink, cmpRows, viewHtml, act, submit, anyAi, previewRows, previewHtml, afterLists, MAX_CHOICES, MAX_LINKS, state: S };
   document.addEventListener("DOMContentLoaded", init);
 })(window.PR);

@@ -480,3 +480,32 @@ test("publish opens the preview first; cancelling or Esc sends nothing, confirmi
   assert.equal(d.innerHTML, "");
 });
 
+
+test("the preview's origin shows the item's title when the library list has it (ticket 126)", () => {
+  Object.assign(C.state, { items: [{ id: "item-3", title: "範例雲端廠加碼 AI 伺服器" }] });
+  try {
+    const origin = C.previewRows(PREVIEW()).find((r) => r.label === "起源");
+    assert.equal(origin.value, "消息先動 · 範例雲端廠加碼 AI 伺服器");
+  } finally { C.state.items = []; }
+});
+
+test("the chain is redrawn once the library list arrives, but not while a form is open (ticket 126)", () => {
+  const PR = {
+    lang: "zh-TW",
+    t: (s, values = {}) => s.replace(/\{(\w+)\}/g, (m, key) => values[key] ?? m),
+    esc: (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
+  };
+  const el = { "#view": { innerHTML: "" }, "#title": { textContent: "" }, "#state": { innerHTML: "" } };
+  PR.$ = (sel) => el[sel] || null;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../easyread/web/js/theme/chain.js"), "utf8"), { window: { PR }, document: { addEventListener() {} } });
+  const T = PR.themeChain;
+  Object.assign(T.state, { status: "ready", view: view([link({ source: { item_id: "w1" } })]), editing: null, entities: [], note: "", title: "範例題材",
+                            items: [{ id: "w1", title: "範例晶圓廠擴產" }] });
+  T.afterLists();
+  assert.match(el["#view"].innerHTML, /範例晶圓廠擴產/);
+  el["#view"].innerHTML = "unchanged";
+  T.state.editing = T.blankDraft ? { index: null, draft: T.blankDraft() } : { index: null };
+  T.afterLists();
+  assert.equal(el["#view"].innerHTML, "unchanged");  // 表單開著：不重畫
+  assert.equal(el["#title"].textContent, "範例題材");
+});
