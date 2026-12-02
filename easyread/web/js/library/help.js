@@ -33,9 +33,9 @@
     ) : '<tr><td colspan="2"><span class="hint">' + PR.t("快捷键已关闭。") + "</span></td></tr>";
 
     dlg.querySelector(".dialog").innerHTML =
-      '<div class="help-head">' + PR.logo("hero sm") + "<div><h2>NewsRead</h2><div class=\"hint\">" + PR.t("版本 {v} · 本地运行，论文和笔记只存在你的电脑上", { v: PR.esc(PR.lib.version || "") }) + "</div></div></div>" +
+      '<div class="help-head">' + PR.logo("hero sm") + "<div><h2>NewsRead</h2><div class=\"hint\">" + PR.t("版本 {v} · 在本機執行，資料和筆記只存在你的電腦上", { v: PR.esc(PR.lib.version || "") }) + "</div></div></div>" +
       (PR.updatePanel ? PR.updatePanel() : "") +
-      '<div class="help-cols"><div><h4>' + PR.t("文献库") + '</h4><table class="keys">' +
+      '<div class="help-cols"><div><h4>' + PR.t("資料庫") + '</h4><table class="keys">' +
       K("/", PR.t("搜索")) + K("J K", PR.t("上下移动")) + K("Enter", PR.t("打开阅读")) + K("S", PR.t("星标")) + K("Ctrl+V", PR.t("粘贴链接直接导入")) + K("?", PR.t("这个帮助")) +
       "</table><h4>" + PR.t("导入") + "</h4><p class=\"hint\">" + PR.t("拖 PDF 进窗口；或填 arXiv 编号、DOI、论文标题、论文网页（arXiv、OpenReview、ACL、NeurIPS、bioRxiv、PMC、期刊页面）或 PDF 直链。找不到公开 PDF 的，下载后拖进来。长论文可以只译正文。") + "</p>" +
       "<h4>" + PR.t("翻译引擎") + "</h4><p class=\"hint\">" + PR.t("本机装了 Claude Code 或 Codex 就能直接用，不用 Key；也可以用 DeepSeek、智谱、通义、Gemini 等 API，或本机 Ollama。在设置里换。") + "</p></div>" +

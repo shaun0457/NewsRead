@@ -208,7 +208,7 @@
       return '<p class="hint">' + PR.t("加载中…") + "</p>";
     }
     return '<nav class="toc recent-list">' + recent.map((i) => '<a href="/read/' + i.id + '" class="l1' + (i.id === PR.pid ? " on" : "") + '"><span class="cnt">' + (i.progress > 0.02 ? Math.round(i.progress * 100) + "%" : "") + "</span>" +
-      PR.titleHtml(i.title_zh || i.title_en || PR.t("（未命名）")) + "</a>").join("") + '</nav><a class="btn sm line" href="/" style="margin-top:12px">' + PR.t("打开文献库") + "</a>";
+      PR.titleHtml(i.title_zh || i.title_en || PR.t("（未命名）")) + "</a>").join("") + '</nav><a class="btn sm line" href="/" style="margin-top:12px">' + PR.t("開啟資料庫") + "</a>";
   }
   function countByHeading() {
     const counts = {};
@@ -246,7 +246,7 @@
           '<span class="term-replaced-badge" data-term-badge="' + i + '" hidden>' + PR.icon("check", "sm") + ' ' + PR.t("已替換") + "</span>" +
         "</td>" +
       "</tr>"
-    ).join("") + "</table>" : '<p class="hint">' + PR.t("这篇论文还没有术语表。") + "</p>";
+    ).join("") + "</table>" : '<p class="hint">' + PR.t("這則資料還沒有術語表。") + "</p>";
     // 跨論文關鍵字隨研究工作區移除（ticket 03），術語面板只剩術語表
     return hint + freeReplace + table;
   }

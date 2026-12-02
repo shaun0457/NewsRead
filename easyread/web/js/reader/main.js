@@ -123,7 +123,7 @@
   async function boot() {
     PR.applyPrefs();
     try { await PR.load(); } catch (e) {
-      PR.$("#paper").innerHTML = '<div class="pending">' + PR.t("读不到论文：{msg}。", { msg: PR.esc(e.message) }) + '<a href="/">' + PR.t("回文献库") + "</a></div>";
+      PR.$("#paper").innerHTML = '<div class="pending">' + PR.t("讀不到這則資料：{msg}。", { msg: PR.esc(e.message) }) + '<a href="/">' + PR.t("回資料庫") + "</a></div>";
       return;
     }
     if (PR.store.mode === "server") {  // 以本机 prefs.json 为准

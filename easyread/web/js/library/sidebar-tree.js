@@ -21,7 +21,7 @@
     return '<div class="srow tree leaf' + (L.selected === i.id ? " sel" : "") + '" data-leaf="' + i.id + '" draggable="true"' + lvl(d) + ' title="' + PR.esc(tip) + '">' + PR.foldSlot(false) + PR.icon("page", "sm") +
       '<span class="t">' + (PR.titleHtml ? PR.titleHtml(t.short) : PR.esc(t.short)) + "</span>" + more + "</div>";
   }
-  const moreRow = (c, n, d) => '<div class="srow tree show-all" data-all-in="' + PR.esc(c) + '"' + lvl(d) + ">" + PR.foldSlot(false) + '<span class="t">' + PR.t("还有 {n} 篇", { n }) + "</span></div>";
+  const moreRow = (c, n, d) => '<div class="srow tree show-all" data-all-in="' + PR.esc(c) + '"' + lvl(d) + ">" + PR.foldSlot(false) + '<span class="t">' + PR.t("還有 {n} 則", { n }) + "</span></div>";
 
   /* o.catRow(c, kids, open)、o.addRow(depth)：sidebar.js 给；o.skip(c)：隐藏、置顶的分类不画；o.addUnder：正在它下面新建子分类，先展开 */
   PR.sideTreeHtml = function (cats, o) {

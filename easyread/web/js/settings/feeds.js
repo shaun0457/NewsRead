@@ -10,7 +10,7 @@ window.PR = window.PR || {};
     never: PR.t("還沒有"), soon: PR.t("15 分鐘內會抓"),
     remove: PR.t("移除"), confirmRemove: PR.t("確定移除？"), retry: PR.t("立即重試"), fetchNow: PR.t("立即抓取"),
     add: PR.t("＋ 新增"), adding: PR.t("確認中…"), urlLabel: PR.t("RSS 網址"),
-    urlHint: PR.t("貼上新聞網站的 RSS 或 Atom 網址，新文章會自動匯入文獻庫。"),
+    urlHint: PR.t("貼上新聞網站的 RSS 或 Atom 網址，新文章會自動匯入資料庫。"),
     empty: PR.t("還沒有 RSS 來源。加一個新聞網站的 RSS，之後新文章會自動匯入、翻譯和分類。"),
     loadFailed: PR.t("讀不到 RSS 清單，請重新整理頁面。"), busy: PR.t("正在抓取，請稍後再試。"),
     needUrl: PR.t("請貼上 RSS 網址。"), opFailed: PR.t("沒有成功，請再試一次。"),
@@ -128,7 +128,7 @@ window.PR = window.PR || {};
       const n = (r && r.imported) || 0;
       if (r && r.feed && r.feed.error)  // 抓 feed 失敗時後端照樣回 200，原因在 feed.error
         PR.toast(esc(PR.t("抓取失敗：{reason}", { reason: r.feed.error_message || T().failed })));
-      else if (n || !quietWhenNone) PR.toast(esc(n ? PR.t("匯入 {n} 篇新文章。", { n }) : PR.t("沒有新文章。")));
+      else if (n || !quietWhenNone) PR.toast(esc(n ? PR.t("匯入 {n} 則新文章。", { n }) : PR.t("沒有新文章。")));
     } catch (e) {
       PR.toast(esc(e && e.status === 409 ? T().busy : errorText(e, T().opFailed)));
     }
@@ -152,7 +152,7 @@ window.PR = window.PR || {};
       await token();
       await PR.api("/api/feeds/" + encodeURIComponent(id) + "/remove", { method: "POST", body: {} });
       state.feeds = state.feeds.filter((f) => f.id !== id);
-      PR.toast(esc(PR.t("已移除「{title}」。已匯入的文章留在文獻庫。", { title: feed.title || feed.url })));
+      PR.toast(esc(PR.t("已移除「{title}」。已匯入的文章留在資料庫。", { title: feed.title || feed.url })));
     } catch (e) {
       PR.toast(esc(errorText(e, T().opFailed)));
     }

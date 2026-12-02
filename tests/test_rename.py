@@ -63,6 +63,19 @@ class RenameTest(unittest.TestCase):
             self.assertEqual(left, set(), rel)
         self.assertIn('PR.t("{n} 則"', (ROOT / "easyread/web/js/library/app.js").read_text(encoding="utf-8"))  # i18n-ok 測試資料
 
+    def test_the_library_is_called_the_library_everywhere_it_is_named(self):  # ticket 145
+        files = ["js/common/library-nav.js", "js/reader/main.js", "js/reader/panels.js", "js/library/help.js",
+                 "js/library/settings-library.js", "js/library/sidebar-tree.js", "js/library/sidebar.js", "js/settings/feeds.js"]
+        # 匯入說明、離線單檔版的說明屬於匯入流程改版
+        later = {"拖 PDF 进窗口；或填 arXiv 编号、DOI、论文标题、论文网页（arXiv、OpenReview、ACL、NeurIPS、bioRxiv、PMC、期刊页面）或 PDF 直链。找不到公开 PDF 的，下载后拖进来。长论文可以只译正文。",  # i18n-ok 測試資料
+                 "这是离线单文件版：修改只存在当前浏览器里。要把修改带回文献库，点“导出我的修改”得到一个 JSON，再运行 easyread merge。"}  # i18n-ok 測試資料
+        for rel in files:
+            js = (ROOT / "easyread/web" / rel).read_text(encoding="utf-8")
+            keys = set(re.findall(r'PR\.t\("([^"]*)"', js)) - later
+            self.assertEqual({k for k in keys if re.search(r"文献库|文獻庫|\{n\} 篇", k)}, set(), rel)  # i18n-ok 測試資料
+        for page in ("reader.html", "settings.html"):
+            self.assertNotRegex((ROOT / "easyread/web" / page).read_text(encoding="utf-8"), "文献库|文獻庫", page)  # i18n-ok 測試資料
+
     def test_desktop_shell_recognises_the_backend_ready_line(self):
         launch = (ROOT / "easyread/launch.py").read_text(encoding="utf-8")
         line = re.search(r'print\(f"(NewsRead 已啟動)：', launch)

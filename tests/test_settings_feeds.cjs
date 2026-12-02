@@ -133,7 +133,7 @@ test("adding a feed lists it and fetches its first round right away", async () =
   assert.equal(t.F.state.feeds[0].last_success, "x");
   assert.equal(t.F.state.url, "");
   assert.equal(t.F.state.busy.n1, undefined);
-  same(t.toasts, ["已加入「New Feed」，正在抓最新的文章。", "匯入 5 篇新文章。"]);
+  same(t.toasts, ["已加入「New Feed」，正在抓最新的文章。", "匯入 5 則新文章。"]);
 });
 
 test("a refused add keeps the URL, shows the server's message and does not fetch", async () => {
@@ -162,7 +162,7 @@ test("remove needs a second press within the confirm window", async () => {
   await t.F.remove("a1");
   same(t.calls, [["/api/feeds/a1/remove", {}]]);
   assert.equal(t.F.state.feeds.length, 0);
-  same(t.toasts, ["已移除「範例財經新聞」。已匯入的文章留在文獻庫。"]);
+  same(t.toasts, ["已移除「範例財經新聞」。已匯入的文章留在資料庫。"]);
 });
 
 test("fetch now reports a failed feed instead of 'no new articles'", async () => {
@@ -189,7 +189,7 @@ test("fetch now: new articles, none, busy scheduler, network error", async () =>
   down.F.state.feeds = [ok];
   await down.F.fetchNow("a1", false);
   same([t.toasts, none.toasts, busy.toasts, down.toasts],
-    [["匯入 2 篇新文章。"], ["沒有新文章。"], ["正在抓取，請稍後再試。"], ["沒有成功，請再試一次。"]]);
+    [["匯入 2 則新文章。"], ["沒有新文章。"], ["正在抓取，請稍後再試。"], ["沒有成功，請再試一次。"]]);
   assert.equal(down.F.state.busy.a1, undefined);  // 失敗也要解除「抓取中」
 });
 
