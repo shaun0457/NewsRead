@@ -244,6 +244,10 @@ class ExtractTest(unittest.TestCase):
             # com.sg、co.kr：網站名稱是 businesstimes、yna，不是 com、co
             ("Asian markets rally - Commodities lift oil", "", "https://www.businesstimes.com.sg/a"),
             ("Kospi hits high - Economy rebounds", "", "https://en.yna.co.kr/a"),
+            # 只是開頭兩個字一樣、後面不是版面名稱，或只有一個字一樣：不是子品牌
+            ("央行宣布升息半碼 - 中央銀行", "中央社", "https://www.cna.com.tw/a"),
+            ("範例晶圓廠擴產 - 自主財經", "自由時報電子報", "https://ec.ltn.com.tw/a"),
+            ("範例晶圓廠擴產 - 自由財經觀察與分析報告", "自由時報電子報", "https://ec.ltn.com.tw/a"),
         ]
         for title, publisher, url in cases:
             with self.subTest(title=title):
@@ -256,6 +260,10 @@ class ExtractTest(unittest.TestCase):
             ("CNN poll shows lead - CNN Politics", "CNN", "https://edition.cnn.com/a", "CNN poll shows lead"),
             ("範例晶圓廠大漲 - 範例網", "範例網新聞中心", "https://news.example.com/a", "範例晶圓廠大漲"),  # 中文名稱的開頭
             ("範例市場觀察：台股｜財經｜", "", "https://news.example.com.tw/a", "範例市場觀察：台股"),  # 結尾多一個分隔符號
+            # 同一家媒體的子品牌：媒體名稱的前兩個字加版面名稱
+            ("黃仁勳造訪國會山莊後　突現身輝達華府GTC大會 - 自由財經", "自由時報電子報",
+             "https://ec.ltn.com.tw/article/breakingnews/1", "黃仁勳造訪國會山莊後　突現身輝達華府GTC大會"),
+            ("範例球隊奪冠 - 範例體育網", "範例日報", "https://sports.example.com.tw/a", "範例球隊奪冠"),
         ]
         for title, publisher, url, want in cases:
             with self.subTest(title=title):

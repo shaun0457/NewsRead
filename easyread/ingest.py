@@ -473,11 +473,21 @@ def _squash(s: str) -> str:
 
 
 _LATIN = re.compile(r"[a-z0-9]+")
+_CJK_RUN = re.compile(r"[一-鿿]+")  # i18n-ok 中文字元範圍（U+4E00–U+9FFF）
+_CHANNEL_TAIL = re.compile(r"(網|雲|頻道)$")  # i18n-ok 子品牌結尾：「自由健康網」「財經雲」
+
+
+def _sub_brand(seg: str, name: str) -> bool:
+    """「自由財經」對「自由時報電子報」：中文段落用媒體名稱的前兩個字開頭，後面接版面名稱（可加「網」「雲」「頻道」）。"""
+    if not (_CJK_RUN.fullmatch(seg) and _CJK_RUN.fullmatch(name)) or len(name) < 3 or not 3 <= len(seg) <= 7 or seg[:2] != name[:2]:
+        return False
+    return _CHANNEL_TAIL.sub("", seg[2:]) in _SECTIONS
 
 
 def _names_site(segment: str, names: list[str]) -> bool:
     """這一段是不是媒體名稱（不分大小寫、不看空白和點）。
-    跟名稱一樣就算；中文名稱出現在這段裡（「三立新聞網 SETN.COM」），或這段是中文名稱的開頭（「鉅亨網」對「鉅亨網新聞中心」）也算；
+    跟名稱一樣就算；中文名稱出現在這段裡（「三立新聞網 SETN.COM」），或這段是中文名稱的開頭（「鉅亨網」對「鉅亨網新聞中心」），
+    或這段是同一家媒體的子品牌（「自由財經」對「自由時報電子報」，見 _sub_brand）也算；
     英文名稱要是這段開頭或結尾的整個字，其他字都不是小寫開頭（「CNN Politics」算，「What it means for Google」不算）。"""
     seg = _squash(segment)
     if not seg:
@@ -487,7 +497,7 @@ def _names_site(segment: str, names: list[str]) -> bool:
         if seg == n:
             return True
         if not _LATIN.fullmatch(n):
-            if n in seg or (len(seg) >= 3 and not _LATIN.fullmatch(seg) and n.startswith(seg)):
+            if n in seg or (len(seg) >= 3 and not _LATIN.fullmatch(seg) and n.startswith(seg)) or _sub_brand(seg, n):
                 return True
             continue
         for i in range(1, len(words)):
