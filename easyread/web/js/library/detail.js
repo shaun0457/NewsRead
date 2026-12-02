@@ -60,6 +60,20 @@
     return out.map(([a, b]) => (a === b ? a : a + "–" + b)).join(PR.t("、"));
   }
 
+  /* 原文：有 PDF 的開 source.pdf；新聞（kind = text，沒有 PDF）開原文網址，只收 http(s)；都沒有就回 null（ticket 149） */
+  function original(i) {
+    if (i.kind !== "text") return { href: "/p/" + i.id + "/source.pdf", icon: "pdf", label: PR.t("打开原 PDF") };
+    try {
+      const u = new URL(i.url || "");
+      if (u.protocol === "http:" || u.protocol === "https:") return { href: u.href, icon: "link", label: PR.t("開啟原文") };
+    } catch (e) { /* 沒有網址或不是網址 */ }
+    return null;
+  }
+  function originalBtn(i) {
+    const o = original(i);
+    return o ? '<a class="btn line" href="' + PR.esc(o.href) + '" target="_blank" rel="noopener noreferrer">' + PR.icon(o.icon, "sm") + o.label + "</a>" : "";
+  }
+
   PR.renderDetail = function () {
     const box = PR.$("#detail");
     const i = L.byId(L.selected);
@@ -68,8 +82,7 @@
       box.innerHTML = '<div class="detail-head"><span>' + PR.t("資料詳情") +
         '</span><button class="detail-close" data-d="close" title="' + PR.t("收起（Esc）") + '">' + PR.icon("x", "sm") +
         '</button></div><div class="detail-inner"><p class="err">' + PR.esc(i.load_error) +
-        '</p><a class="btn line" href="/p/' + i.id + '/source.pdf" target="_blank" rel="noopener">' +
-        PR.icon("pdf", "sm") + PR.t("打开原 PDF") + '</a></div>';
+        "</p>" + originalBtn(i) + "</div>";
       return;
     }
     if (box.contains(document.activeElement) && document.activeElement.matches("[contenteditable], input")) return; // 正在编辑，不打断
@@ -86,7 +99,7 @@
       (i.archived ? '<div class="archived-banner">' + PR.icon("archive", "sm") + '<span>' + PR.t("這則資料已封存，不會出現在資料庫清單中。") + '</span><button class="btn sm accent" data-d="unarchive">' + PR.t("恢復") + '</button></div>' : "") +
       '<div class="cover">' + thumb + '<div class="actions">' +
       '<a class="btn accent" href="/read/' + i.id + '">' + PR.icon("book", "sm") + readLabel + "</a>" +
-      '<a class="btn line" href="/p/' + i.id + '/source.pdf" target="_blank" rel="noopener">' + PR.icon("pdf", "sm") + PR.t("打开原 PDF") + "</a>" +
+      originalBtn(i) +
       '<div class="act-row"><button class="btn line" data-d="cite" title="' + PR.t("复制参考文献格式：GB/T 7714、APA、BibTeX") + '">' + PR.icon("copy", "sm") + PR.t("复制引用") + "</button>" +
       '<button class="btn icon line" data-d="star" title="' + PR.t("星标（S）") + '" style="color:' + (i.starred ? "#c9a24a" : "") + '">' + PR.icon("star", "sm").replace('class="i sm"', 'class="i sm"' + (i.starred ? ' style="fill:currentColor"' : "")) + "</button>" +
       '<button class="btn icon line' + (i.archived ? " on" : "") + '" data-d="archive" title="' + (i.archived ? PR.t("移出封存（恢復）") : PR.t("封存（移出清單）")) + '">' + PR.icon("archive", "sm") + "</button>" +
@@ -214,9 +227,10 @@
   PR.rowMenu = function (id, where) {
     const i = L.byId(id);
     const setStatus = (s) => () => L.patch(id, { status: s });
+    const o = original(i);
     PR.menu(where, [
       { label: PR.t("打开阅读"), icon: "book", kbd: "Enter", fn: () => L.openReader(id) },
-      { label: PR.t("打开原 PDF"), icon: "pdf", fn: () => window.open("/p/" + id + "/source.pdf") },
+      ...(o ? [{ label: o.label, icon: o.icon, fn: () => window.open(o.href, "_blank", "noopener,noreferrer") }] : []),
       "-",
       { label: i.starred ? PR.t("取消星标") : PR.t("加星标"), icon: "star", kbd: "S", fn: () => L.patch(id, { starred: !i.starred }) },
       { label: i.archived ? PR.t("移出封存（恢復）") : PR.t("封存"), icon: "archive", fn: () => {

@@ -3313,5 +3313,6 @@
   "{n} 則已標為{status}": "Marked {n} items as {status}",
   "已把 {n} 則放進「{name}」": "Added {n} items to “{name}”",
   "發布 {time}（來源：{src}）": "Published {time} (source: {src})",
-  "抓取 {time}": "Fetched {time}"
+  "抓取 {time}": "Fetched {time}",
+  "開啟原文": "Open original"
 }

@@ -52,6 +52,7 @@ function setupLibraryEnvironment() {
       activeElement: { matches() { return false; } }
     },
     location: { href: "" },
+    URL,
     setTimeout: (fn) => fn(),
     clearTimeout: () => {},
   };
@@ -182,4 +183,52 @@ test("reader note review prompt uses Traditional Chinese wording", () => {
   const marginSource = source("reader/margin.js");
   assert.ok(marginSource.includes("這是我閱讀這段內容時寫的筆記，請點評"));
   assert.ok(!marginSource.includes("这是我读这里时写的笔记，请点评"));
+});
+
+// Ticket 149：新聞（kind = text）沒有 PDF，「打开原 PDF」改成「開啟原文」連到原文網址
+test("news items open the original article instead of a missing PDF", () => {
+  const { PR, node, context } = setupLibraryEnvironment();
+  const L = PR.lib;
+  const opened = [];
+  context.window.open = (...args) => opened.push(args);
+  let menu = null;
+  PR.menu = (where, items) => { menu = items; };
+  L.side = Object.assign(L.side || {}, { pinned: [] });
+  L.catMenuItems = () => [];
+  L.items = [
+    { id: "n1", kind: "text", title_zh: "新聞", url: "https://news.example.com/a-1" },
+    { id: "n2", kind: "text", title_zh: "手動貼上", url: "" },
+    { id: "n3", kind: "text", title_zh: "壞網址", url: "javascript:alert(1)" },
+    { id: "p1", kind: "pdf", title_zh: "論文" },
+  ];
+
+  L.selected = "n1"; PR.renderDetail();
+  let html = node("#detail").innerHTML;
+  assert.match(html, /<a class="btn line" href="https:\/\/news\.example\.com\/a-1" target="_blank" rel="noopener noreferrer"><svg data-icon="link"><\/svg>開啟原文<\/a>/);
+  assert.doesNotMatch(html, /source\.pdf/);
+  PR.rowMenu("n1", {});
+  const item = menu.find((m) => m.label === "開啟原文");
+  item.fn();
+  assert.deepEqual(opened, [["https://news.example.com/a-1", "_blank", "noopener,noreferrer"]]);
+
+  for (const id of ["n2", "n3"]) {
+    L.selected = id; PR.renderDetail();
+    html = node("#detail").innerHTML;
+    assert.doesNotMatch(html, /開啟原文|打开原 PDF|source\.pdf|href="javascript/, id);
+    PR.rowMenu(id, {});
+    assert.equal(menu.some((m) => /開啟原文|打开原 PDF/.test(m.label || "")), false, id);
+  }
+
+  L.selected = "p1"; PR.renderDetail();
+  assert.match(node("#detail").innerHTML, /href="\/p\/p1\/source\.pdf"[^>]*><svg data-icon="pdf"><\/svg>打开原 PDF/);
+  PR.rowMenu("p1", {});
+  assert.ok(menu.some((m) => m.label === "打开原 PDF"));
+});
+
+test("a news item that failed to load still offers its original article", () => {
+  const { PR, node } = setupLibraryEnvironment();
+  const L = PR.lib;
+  L.items = [{ id: "n1", kind: "text", url: "https://news.example.com/a-1", load_error: "壞掉了" }];
+  L.selected = "n1"; PR.renderDetail();
+  assert.match(node("#detail").innerHTML, /<p class="err">壞掉了<\/p><a class="btn line" href="https:\/\/news\.example\.com\/a-1"/);
 });
