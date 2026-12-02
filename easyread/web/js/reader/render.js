@@ -157,7 +157,7 @@
     const pages = (m.pages || []).length, done = (tr.done_pages || []).length, en = (tr.en_pages || []).length;
     const toZh = en && PR.canAsk() && !jobRunning() && (S.job || {}).state !== "confirm" ? '<button class="btn sm line" data-t="translate-en">' + PR.t("翻译成{lang}", { lang: PR.targetName((S.paper.meta || {}).target || PR.target) }) + "</button>" : "";
     const scope = (en ? "<b>" + PR.t("英文原文") + "</b>　" + (done - en ? PR.t("其中 {n} 页已译，", { n: done - en }) : "") + PR.t("{n} 页没有翻译", { n: en }) + toZh
-      : "<b>" + PR.t("译文") + "</b>　" + (pages ? (done >= pages ? PR.t("全文 {n} 页", { n: pages }) : PR.t("已译 {done} / {n} 页", { done, n: pages })) : PR.t("尚未处理"))) +
+      : "<b>" + PR.t("译文") + "</b>　" + (pages ? (done >= pages ? PR.art(PR.t("全文 {n} 页", { n: pages }), PR.t("全文 {n} 段", { n: pages })) : PR.art(PR.t("已译 {done} / {n} 页", { done, n: pages }), PR.t("已譯 {done} / {n} 段", { done, n: pages }))) : PR.t("尚未处理"))) +
       (tr.note ? "　" + PR.esc(tr.note) : "") +
       "";
     const editBtn = '<button class="title-edit-btn" data-t="edit-title" title="' + PR.t("编辑翻译标题（也可直接双击标题）") + '" aria-label="' + PR.t("编辑翻译标题") + '">' + PR.icon("edit", "sm") + "</button>";

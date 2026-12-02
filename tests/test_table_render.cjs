@@ -8,6 +8,8 @@ function render(blocks) {
   const paperEl = { innerHTML: "" };
   const bodyClass = new Set();
   const PR = {
+    art: (paperText, articleText) => (PR.noPdf && PR.noPdf() ? articleText : paperText),  // features.js 的 PR.art（ticket 131）
+    pageLabel: (page) => (PR.noPdf && PR.noPdf() ? PR.t("第 {n} 段", { n: page }) : PR.t("第 {page} 页", { page })),
     feature: () => true, noPdf: () => false,  // 有 PDF 的論文（features.js 不在這個測試裡載入）
     t: (s, v) => v ? s.replace(/\{(\w+)\}/g, (m, k) => v[k]) : s,
     icon: () => "",

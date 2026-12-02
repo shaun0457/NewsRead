@@ -27,6 +27,8 @@ function reader({ mode = "server", progress = {}, scrollY = 0 } = {}) {
     clearTimeout() {},
   };
   const PR = {
+    art: (paperText, articleText) => (PR.noPdf && PR.noPdf() ? articleText : paperText),  // features.js 的 PR.art（ticket 131）
+    pageLabel: (page) => (PR.noPdf && PR.noPdf() ? PR.t("第 {n} 段", { n: page }) : PR.t("第 {page} 页", { page })),
     state: { paper: { blocks: [] }, reader: { progress } },
     t: (s, v) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => v[k]) : s),
     plain: s => s, textFor: id => "正文 " + id, readingLine: () => 240,

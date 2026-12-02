@@ -135,7 +135,7 @@
     const notesId = "paper:" + paperId + ":notes", highlightsId = "paper:" + paperId + ":highlights", chatAllId = "paper:" + paperId + ":chat_all";
     const bibliography = ["## 書目資料", "", m.title_en ? "- English title: " + m.title_en : "", m.authors ? "- " + PR.t("作者") + "：" + m.authors : "", m.date ? "- " + PR.t("年份") + "：" + m.date : "", m.doi ? "- DOI: " + m.doi : "", m.url ? "- URL: " + m.url : ""].filter(Boolean).join("\n"); // i18n-ok: exported Markdown content headings are data, not interface copy.
     const note = (S.reader.paper_note || {}).body;
-    const analysis = [bibliography, pick.paper && note ? "## " + PR.t("論文筆記") + "\n\n" + note : "", prepared.warning].filter(Boolean).join("\n\n");
+    const analysis = [bibliography, pick.paper && note ? "## " + PR.art(PR.t("論文筆記"), PR.t("文章筆記")) + "\n\n" + note : "", prepared.warning].filter(Boolean).join("\n\n");
     const result = [];
     const stem = filenameStem();
     const paperFolder = shortFilename(m.title_zh || m.title_en || PR.t("論文"), "NewsRead");

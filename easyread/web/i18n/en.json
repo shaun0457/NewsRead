@@ -3227,5 +3227,20 @@
   "依據：{basis}": "Basis: {basis}",
   "共 {n} 個欄位：{ai} 個 AI 寫的會標成你確認過，其中 {hidden} 個這頁沒顯示。": "{n} fields: {ai} written by AI will be marked as reviewed by you, {hidden} of them not shown on this page.",
   "共 {n} 個欄位，沒有要確認的 AI 欄位。": "{n} fields, none written by AI waiting for review.",
-  "確認成定稿 v{v}": "Confirm as final v{v}"
+  "確認成定稿 v{v}": "Confirm as final v{v}",
+  "上次读到{where}": "Last read: {where}",
+  "已回到上次读到{where}": "Back to where you left off: {where}",
+  "全文 {n} 段": "Full text, {n} paragraphs",
+  "已譯 {done} / {n} 段": "Translated {done} / {n} paragraphs",
+  "已替換文章筆記": "Article notes replaced",
+  "引用到文章筆記": "Quote in article notes",
+  "文章筆記": "Article notes",
+  "文章筆記 Markdown": "Article notes Markdown",
+  "文章筆記編輯器": "Article notes editor",
+  "文章筆記還沒開好，再按一次": "Article notes are not open yet; press again",
+  "文章開頭": "Beginning of article",
+  "這則新聞的重點是什麼？可以用比較白話的方式說明嗎？": "What is the main point of this story? Can you explain it in plain words?",
+  "這件事對相關的公司或產業有什麼影響？": "How does this affect the companies or industries involved?",
+  "文章的說法有哪些依據？還缺哪些資訊才能判斷？": "What does the article base its claims on? What is still missing to judge them?",
+  "請依我畫記的段落，整理這篇文章的重點。": "Summarize the main points of this article from the passages I marked."
 }

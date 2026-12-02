@@ -143,7 +143,7 @@
     if (act === "append") return setNote((cur.trim() ? cur.replace(/\s+$/, "") + "\n\n" : "") + (ai.mode === "review" ? "**" + PR.t("AI 点评") + "**\n\n" : "") + ai.text.trim());
     if (act === "replace") {
       setNote(ai.text.trim());
-      PR.toast(PR.t("已替换论文笔记"), { label: PR.t("撤销"), fn: () => setNote(cur) });
+      PR.toast(PR.art(PR.t("已替换论文笔记"), PR.t("已替換文章筆記")), { label: PR.t("撤销"), fn: () => setNote(cur) });
     }
   });
 })(window.PR);

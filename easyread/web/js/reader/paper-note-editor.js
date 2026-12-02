@@ -113,7 +113,7 @@
     const body = PR.$("#paperNote").value, current = map;
     const doc = body === richSource ? rich.getJSON() : rich.markdown.parse(body);
     const meta = PR.state.paper.meta || {};
-    const root = libraries.toMindMap(doc, meta.short_zh || meta.title_zh || meta.title_en || PR.t("论文笔记"));
+    const root = libraries.toMindMap(doc, meta.short_zh || meta.title_zh || meta.title_en || PR.art(PR.t("论文笔记"), PR.t("文章筆記")));
     setTreeFold(root, mapFolded);
     const empty = !body.trim();
     workspace().querySelector(".pn-map-empty").hidden = !empty;
@@ -170,7 +170,7 @@
     const background = document.createElementNS(ns, "rect");
     for (const [key, value] of Object.entries({ x, y, width, height, fill: getComputedStyle(workspace().querySelector(".pn-mindmap")).backgroundColor })) background.setAttribute(key, value);
     copy.insertBefore(background, group);
-    const meta = PR.state.paper.meta || {}, stem = (meta.title_zh || meta.title_en || meta.short_zh || PR.t("论文笔记")).replace(/[\\/:*?"<>|]/g, "");
+    const meta = PR.state.paper.meta || {}, stem = (meta.title_zh || meta.title_en || meta.short_zh || PR.art(PR.t("论文笔记"), PR.t("文章筆記"))).replace(/[\\/:*?"<>|]/g, "");
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: "image/svg+xml;charset=utf-8" }));
     const link = PR.el("a", { href: url, download: stem + ".svg" });
     document.body.appendChild(link); link.click(); link.remove();
@@ -203,11 +203,11 @@
   PR.paperNoteEditor = {
     html(body) {
       const modes = [["rich", PR.t("预览")], ["source", "Markdown"]];
-      return '<div class="pn-display-bar"><div class="pn-view-controls" hidden><div class="seg" role="group" aria-label="' + label(PR.t("工作区布局")) + '">' + [["side", PR.t("左右")], ["stack", PR.t("上下")]].map(([key, text]) => '<button data-note-layout="' + key + '">' + text + '</button>').join("") + '</div><div class="seg" role="group" aria-label="' + label(PR.t("显示内容")) + '">' + [["both", PR.t("笔记与导图")], ["note", PR.t("仅笔记")], ["map", PR.t("仅导图")]].map(([key, text]) => '<button data-note-focus="' + key + '">' + text + '</button>').join("") + '</div></div><button class="btn sm" data-note-expand aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>' + PR.t("全屏工作区") + '</span></button></div><div class="pn-workspace"><section class="pn-writing" aria-label="' + label(PR.t("论文笔记编辑器")) + '">' +
+      return '<div class="pn-display-bar"><div class="pn-view-controls" hidden><div class="seg" role="group" aria-label="' + label(PR.t("工作区布局")) + '">' + [["side", PR.t("左右")], ["stack", PR.t("上下")]].map(([key, text]) => '<button data-note-layout="' + key + '">' + text + '</button>').join("") + '</div><div class="seg" role="group" aria-label="' + label(PR.t("显示内容")) + '">' + [["both", PR.t("笔记与导图")], ["note", PR.t("仅笔记")], ["map", PR.t("仅导图")]].map(([key, text]) => '<button data-note-focus="' + key + '">' + text + '</button>').join("") + '</div></div><button class="btn sm" data-note-expand aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>' + PR.t("全屏工作区") + '</span></button></div><div class="pn-workspace"><section class="pn-writing" aria-label="' + label(PR.art(PR.t("论文笔记编辑器"), PR.t("文章筆記編輯器"))) + '">' +
         '<div class="pn-bar"><div class="seg" role="group" aria-label="' + label(PR.t("笔记显示方式")) + '">' + modes.map(([key, text]) => '<button data-note-mode="' + key + '">' + text + '</button>').join("") + '</div><span class="grow"></span><button class="btn sm" data-note-map-toggle aria-controls="pnMindmap">Markmap</button></div>' +
         '<div class="pn-format"></div>' +
         '<form class="pn-formula" hidden><input class="input" data-note-latex aria-label="' + label(PR.t("LaTeX 公式")) + '" placeholder="E = mc^2"><label><input type="checkbox" data-note-display> ' + PR.t("独立公式") + '</label><button class="btn sm accent" type="submit">' + PR.t("应用") + '</button><button class="btn sm" type="button" data-note-math-cancel>' + PR.t("取消") + '</button></form>' +
-        '<div class="pn-content"><div class="pn-rich-pane"><div class="pn-rich"></div></div><div class="pn-source" hidden><textarea id="paperNote" spellcheck="false" aria-label="' + label(PR.t("论文笔记 Markdown")) + '">' + PR.esc(body) + '</textarea></div></div></section>' +
+        '<div class="pn-content"><div class="pn-rich-pane"><div class="pn-rich"></div></div><div class="pn-source" hidden><textarea id="paperNote" spellcheck="false" aria-label="' + label(PR.art(PR.t("论文笔记 Markdown"), PR.t("文章筆記 Markdown"))) + '">' + PR.esc(body) + '</textarea></div></div></section>' +
         '<div class="pn-divider" role="separator" tabindex="0" aria-label="' + label(PR.t("调整笔记与思维导图的高度")) + '" aria-orientation="horizontal" aria-valuemin="25" aria-valuemax="80" aria-controls="pnMindmap" title="' + label(PR.t("拖动调整高度，方向键微调，双击恢复")) + '"></div>' +
         '<section id="pnMindmap" class="pn-mindmap" aria-label="' + label(PR.t("思维导图")) + '"><div class="pn-bar"><b>Markmap</b><span class="grow"></span><button class="btn sm" popovertarget="pnExportMenu">' + PR.t("导出") + ' ▾</button><div id="pnExportMenu" class="pn-export-menu" popover><button class="btn sm" data-note-xmind>XMind (.xmind)</button><button class="btn sm" data-note-map-export>SVG (.svg)</button></div><button class="btn icon sm" type="button" data-note-fold="expand" title="' + label(PR.t("全部展開")) + '" aria-label="' + label(PR.t("全部展開")) + '">' + ICON_EXPAND_ALL + '</button><button class="btn icon sm" type="button" data-note-fold="collapse" title="' + label(PR.t("收合至主分支")) + '" aria-label="' + label(PR.t("收合至主分支")) + '">' + ICON_COLLAPSE_MAIN + '</button><button class="btn sm" data-note-zoom="fit">' + PR.t("适合窗口") + '</button><button class="btn sm" data-note-zoom="out" aria-label="' + label(PR.t("缩小思维导图")) + '">−</button><button class="btn sm" data-note-zoom="in" aria-label="' + label(PR.t("放大思维导图")) + '">+</button></div>' +
         '<div class="pn-map"><svg class="pn-map-svg" role="img" tabindex="0" aria-label="' + label(PR.t("思维导图：拖动平移、滚轮缩放，点击圆点展开或收起")) + '"></svg><p class="pn-map-empty">' + PR.t("写下笔记，思维导图会自动出现在这里。") + '</p></div></section></div>';
@@ -244,14 +244,14 @@
       for (const part of parts) {
         const block = PR.blockById[part.anchor];
         if (!block) continue;
-        const title = PR.t("第 {page} 页", { page: block.page || 1 });
+        const title = PR.pageLabel(block.page || 1);
         paragraphs.push({ type: "paragraph", content: [
           { type: "text", text: part.quote + " " },
           { type: "text", text: title, marks: [{ type: "link", attrs: { href: "#b-" + part.anchor } }] },
         ] });
       }
       if (!paragraphs.length) return;
-      if (!rich) { PR.toast(PR.t("論文筆記還沒開好，再按一次")); return; }  // 面板正在打字時不會重畫，編輯器可能還沒掛上
+      if (!rich) { PR.toast(PR.art(PR.t("論文筆記還沒開好，再按一次"), PR.t("文章筆記還沒開好，再按一次"))); return; }  // 面板正在打字時不會重畫，編輯器可能還沒掛上
       const content = [{ type: "blockquote", content: paragraphs }, { type: "paragraph" }];
       const { $from } = rich.state.selection;
       let position = $from.pos;
@@ -326,7 +326,7 @@
       const body = PR.$("#paperNote").value;
       const doc = body === richSource ? rich.getJSON() : rich.markdown.parse(body);
       const meta = PR.state.paper.meta || {};
-      const title = meta.title_zh || meta.title_en || meta.short_zh || PR.t("论文笔记");
+      const title = meta.title_zh || meta.title_en || meta.short_zh || PR.art(PR.t("论文笔记"), PR.t("文章筆記"));
       libraries.exportXmind(libraries.toMindMap(doc, title), title.replace(/[\\/:*?"<>|]/g, "")); return;
     }
     if (e.target.closest("[data-note-map-export]")) { exportMap(); return; }

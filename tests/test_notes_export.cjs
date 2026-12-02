@@ -10,6 +10,8 @@ const exportSource = fs.readFileSync(path.join(__dirname, "../easyread/web/js/re
 function loadReader({ notes, blocks, entries = [] }) {
   const noopNode = { addEventListener() {}, classList: { add() {}, remove() {} }, contains() { return false; } };
   const PR = {
+    art: (paperText, articleText) => (PR.noPdf && PR.noPdf() ? articleText : paperText),  // features.js 的 PR.art（ticket 131）
+    pageLabel: (page) => (PR.noPdf && PR.noPdf() ? PR.t("第 {n} 段", { n: page }) : PR.t("第 {page} 页", { page })),
     state: { paper: { meta: {}, blocks }, reader: { notes }, discussion: { entries } },
     ls: { get: (_key, fallback) => fallback, set() {} },
     $: () => noopNode,
@@ -73,6 +75,8 @@ function loadExporter({ configured = false, selectedPath = "C:\\Vault", desktop 
     hasAttribute(name) { return name === "data-exp-vault"; },
   };
   const PR = {
+    art: (paperText, articleText) => (PR.noPdf && PR.noPdf() ? articleText : paperText),  // features.js 的 PR.art（ticket 131）
+    pageLabel: (page) => (PR.noPdf && PR.noPdf() ? PR.t("第 {n} 段", { n: page }) : PR.t("第 {page} 页", { page })),
     state: { paper: { meta: { title_en: "Paper" }, blocks: [] }, reader: { paper_note: { body: "note" }, notes: {}, ink }, discussion: { entries: [] } },
     ls: { get: (_key, fallback) => fallback, set() {} },
     $: () => dialog,

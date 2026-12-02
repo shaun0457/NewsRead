@@ -29,6 +29,8 @@ function setup() {
   const selection = { get isCollapsed() { return !selected; }, get rangeCount() { return selected ? 1 : 0; },
     getRangeAt: () => range, removeAllRanges: () => { selected = false; }, toString: () => (selected ? "stocks rallied" : "") };
   const PR = {
+    art: (paperText, articleText) => (PR.noPdf && PR.noPdf() ? articleText : paperText),  // features.js 的 PR.art（ticket 131）
+    pageLabel: (page) => (PR.noPdf && PR.noPdf() ? PR.t("第 {n} 段", { n: page }) : PR.t("第 {page} 页", { page })),
     state: { reader: { notes: {} } }, blockById: {}, prefs: { pen: "marker", penColors: {} }, keysOn: true,
     HL_COLORS: [["yellow", "黃"], ["green", "綠"], ["blue", "藍"], ["pink", "粉"]],
     $: (sel) => (sel === "#selbar" ? bar : null), $$: () => [],

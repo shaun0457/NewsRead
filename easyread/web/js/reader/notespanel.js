@@ -35,7 +35,7 @@
       if (b.type === "heading" || b.type === "references") cur = b;
       if (b.id === id) break;
     }
-    return cur ? (cur.num ? cur.num + " " : "") + PR.plain(PR.textFor(cur.id) || cur.zh) : PR.t("论文开头");
+    return cur ? (cur.num ? cur.num + " " : "") + PR.plain(PR.textFor(cur.id) || cur.zh) : PR.art(PR.t("论文开头"), PR.t("文章開頭"));
   }
   PR.sectionOf = sectionOf;
 
@@ -360,7 +360,7 @@
     if (tab === "paper" && el.querySelector(".pn-workspace")?.contains(document.activeElement) && editId === undefined) return;
     const list = items();
     const count = PR.myNotes().length + (S.discussion.entries || []).length;
-    let h = '<div class="np-head"><div class="seg"><button data-np="notes" class="' + (tab === "notes" ? "on" : "") + '">' + PR.t("批注 {n}", { n: count }) + '</button><button data-np="paper" class="' + (tab === "paper" ? "on" : "") + '">' + PR.t("论文笔记") + "</button></div>" +
+    let h = '<div class="np-head"><div class="seg"><button data-np="notes" class="' + (tab === "notes" ? "on" : "") + '">' + PR.t("批注 {n}", { n: count }) + '</button><button data-np="paper" class="' + (tab === "paper" ? "on" : "") + '">' + PR.art(PR.t("论文笔记"), PR.t("文章筆記")) + "</button></div>" +
       '<span class="grow"></span><button class="btn sm" data-np-act="md" title="' + PR.t("导出 Markdown") + '">' + PR.t("导出") + '</button><button class="btn icon" data-np-act="close" title="' + PR.t("关闭（M）") + '">×</button></div>';
     if (tab === "paper") {
       const body = (S.reader.paper_note || {}).body || "";
@@ -383,7 +383,7 @@
       h += '<div class="np-filters">' + chips + '</div><div class="np-add"><button class="btn sm line" data-np-act="add">' + PR.icon("plus", "sm") + PR.t("给当前段写笔记") + '</button><button class="btn sm line" data-np-act="smart">' + PR.icon("sparkle", "sm") + PR.t("智慧標註") + '</button><button class="btn sm line np-clear-checks" data-np-act="clear-checks" title="' + PR.t("清除 AI 原文核對提示") + '"' + (checkCount ? "" : " disabled") + '>' + PR.t("清除核對提示") + (checkCount ? " · " + checkCount : "") + "</button></div>" + smartHtml() + '<div class="np-list">';
       let lastSec = null;
       for (const it of list) {
-        const sec = it.anchor === "head" ? PR.t("论文开头") : PR.t("第 {page} 页", { page: (PR.blockById[it.anchor] || {}).page }) + " · " + sectionOf(it.anchor);
+        const sec = it.anchor === "head" ? PR.art(PR.t("论文开头"), PR.t("文章開頭")) : PR.pageLabel((PR.blockById[it.anchor] || {}).page) + " · " + sectionOf(it.anchor);
         if (sec !== lastSec) { h += '<div class="np-sec">' + PR.esc(sec) + "</div>"; lastSec = sec; }
         h += PR.cardHtml(it, editing);
       }
@@ -742,12 +742,12 @@
       const labels = { note: PR.t("我的筆記"), highlight: PR.t("我的劃線"), question: PR.t("我的問題"), ai: PR.t("AI 的回答和解釋") };
       const order = Array.isArray(exportOptions.order) ? exportOptions.order : ["paper", "note", "highlight", "question", "ai", "chat", "mindmap"];
       for (const kind of order) {
-        if (kind === "paper" && pick.paper && pn) out.push("## " + PR.t("論文筆記"), "", pn, "");
+        if (kind === "paper" && pick.paper && pn) out.push("## " + PR.art(PR.t("論文筆記"), PR.t("文章筆記")), "", pn, "");
         else if (groups[kind] && pick[kind] && groups[kind].length) {
           out.push("## " + labels[kind], "");
           let lastSec = "";
           for (const it of groups[kind]) {
-            const sec = it.anchor === "head" ? PR.t("論文開頭") : sectionOf(it.anchor);
+            const sec = it.anchor === "head" ? PR.art(PR.t("論文開頭"), PR.t("文章開頭")) : sectionOf(it.anchor);
             if (sec !== lastSec) { out.push("### " + sec, ""); lastSec = sec; }
             const d = it.data;
             const q = exportQuote(it, pick);
@@ -764,13 +764,13 @@
       return out.join("\n");
     }
     const pn = (S.reader.paper_note || {}).body;
-    if (pick.paper && pn) out.push("## " + PR.t("论文笔记"), "", pn, "");
+    if (pick.paper && pn) out.push("## " + PR.art(PR.t("论文笔记"), PR.t("文章筆記")), "", pn, "");
     const want = (it) => it.src === "mine" ? !!pick[it.data.kind === "question" ? "question" : it.data.kind === "highlight" ? "highlight" : "note"] : !!pick.ai;
     const list = (() => { const f = filter; filter = "all"; const r = items().filter(want); filter = f; return r; })();
     if (list.length) out.push("## " + PR.t("批注"), "");
     let lastSec = "";
     for (const it of list) {
-      const sec = it.anchor === "head" ? PR.t("论文开头") : sectionOf(it.anchor);
+      const sec = it.anchor === "head" ? PR.art(PR.t("论文开头"), PR.t("文章開頭")) : sectionOf(it.anchor);
       if (sec !== lastSec) { out.push("### " + sec, ""); lastSec = sec; }
       const d = it.data;
       const q = exportQuote(it, pick);

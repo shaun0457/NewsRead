@@ -64,7 +64,7 @@
       const sec = (h.num ? h.num + " " : "") + PR.plain(PR.textFor(h.id));
       return back ? PR.t("已回到上次读到「{sec}」", { sec }) : PR.t("上次读到「{sec}」", { sec });
     }
-    if (b) return back ? PR.t("已回到上次读到第 {page} 页", { page: b.page }) : PR.t("上次读到第 {page} 页", { page: b.page });
+    if (b) return back ? PR.t("已回到上次读到{where}", { where: PR.pageLabel(b.page) }) : PR.t("上次读到{where}", { where: PR.pageLabel(b.page) });
     return PR.t("已回到上次读到的地方");
   }
 

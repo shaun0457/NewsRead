@@ -180,8 +180,10 @@
   function emptyHtml() {
     const counts = markCounts();
     const colors = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
-    const sug = [PR.t("這段的重點是什麼？可以用比較白話的方式說明嗎？"), PR.t("公式中每個符號各代表什麼？作者如何推導出這個公式？"), PR.t("作者提出這個結論的依據是什麼？有哪些前提或限制？")];
-    if (colors.length) sug.unshift(PR.t("我標記的 {color} 色內容彼此有什麼關聯？", { color: colorName(colors[0]) }), PR.t("請依我畫記的段落，整理這篇論文的核心論點。"));
+    const sug = article()  // 新聞（沒有 PDF）問新聞會問的事（ticket 131）
+      ? [PR.t("這則新聞的重點是什麼？可以用比較白話的方式說明嗎？"), PR.t("這件事對相關的公司或產業有什麼影響？"), PR.t("文章的說法有哪些依據？還缺哪些資訊才能判斷？")]
+      : [PR.t("這段的重點是什麼？可以用比較白話的方式說明嗎？"), PR.t("公式中每個符號各代表什麼？作者如何推導出這個公式？"), PR.t("作者提出這個結論的依據是什麼？有哪些前提或限制？")];
+    if (colors.length) sug.unshift(PR.t("我標記的 {color} 色內容彼此有什麼關聯？", { color: colorName(colors[0]) }), PR.art(PR.t("請依我畫記的段落，整理這篇論文的核心論點。"), PR.t("請依我畫記的段落，整理這篇文章的重點。")));
     return '<div class="ch-empty">' + PR.logo("hero") + "<b>" + PR.t("边读边问") + "</b><p>" + PR.t("默认带上你正在读的段落；把正文里选中的文字拖到输入框，可以引用多段一起问。") + (colors.length ? PR.t("问到“标{color}的”“划线”时，会自动找出你的 {n} 处标记。", { color: colorName(colors[0]), n: Object.values(counts).reduce((a, b) => a + b, 0) }) : "") + "</p>" +
       '<div class="chips">' + sug.map((q) => '<button data-c="suggest">' + PR.esc(q) + "</button>").join("") + "</div></div>";
   }

@@ -51,6 +51,9 @@
     const meta = (((PR.state || {}).paper || {}).meta) || {};
     return meta.kind === "text";
   };
+  /* 文章（沒有 PDF）改用文章的說法（ticket 131）：論文筆記 → 文章筆記、論文開頭 → 文章開頭、第 N 頁 → 第 N 段（一段算一頁） */
+  PR.art = (paperText, articleText) => (PR.noPdf() ? articleText : paperText);
+  PR.pageLabel = (page) => (PR.noPdf() ? PR.t("第 {n} 段", { n: page }) : PR.t("第 {page} 页", { page }));
   const PDF_ONLY = new Set(["pages"]);
   PR.feature = (id) => !(PDF_ONLY.has(id) && PR.noPdf()) &&
     (PR.features[id] != null ? Boolean(PR.features[id]) : Boolean(DEF_FEATURES[id]));
