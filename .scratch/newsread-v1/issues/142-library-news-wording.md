@@ -4,7 +4,7 @@
 
 **Blocked by:** 無
 
-**Status:** in-review
+**Status:** done（PR #143，2026-12-03）
 
 - [x] 品牌改成 NewsRead
 - [x] 清單、詳情、封存、批量操作的名詞改成資料庫、資料、則
