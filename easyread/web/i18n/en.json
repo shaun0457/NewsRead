@@ -858,7 +858,7 @@
   "这次新发的（问题、引用的段落）": "New this time (question, quoted paragraphs)",
   "这次没写更新说明。": "No release notes for this version.",
   "這段的重點是什麼？可以用比較白話的方式說明嗎？": "What is the main point of this passage? Could you explain it in plain language?",
-  "我標記的 {color} 色內容彼此有什麼關聯？": "How are the passages I marked in {color} related?",
+  "我標記的 {color} 色內容彼此有什麼關聯？": "How are the passages I highlighted in {color} related?",
   "請依我畫記的段落，整理這篇論文的核心論點。": "Please synthesize the paper's main argument from my highlighted passages.",
   "这段已重译": "Paragraph retranslated",
   "这篇已经在库里了": "This paper is already in the Library",
@@ -3242,5 +3242,5 @@
   "這則新聞的重點是什麼？可以用比較白話的方式說明嗎？": "What is the main point of this story? Can you explain it in plain words?",
   "這件事對相關的公司或產業有什麼影響？": "How does this affect the companies or industries involved?",
   "文章的說法有哪些依據？還缺哪些資訊才能判斷？": "What does the article base its claims on? What is still missing to judge them?",
-  "請依我畫記的段落，整理這篇文章的重點。": "Summarize the main points of this article from the passages I marked."
+  "請依我畫記的段落，整理這篇文章的重點。": "Summarize the main points of this article from the passages I highlighted."
 }

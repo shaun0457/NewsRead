@@ -201,3 +201,12 @@ test("the offline single-file build still asks before moving", () => {
   assert.deepEqual(r.scrolls, [], "导出的单文件版不替人决定");
   assert.deepEqual(r.toasts, [{ text: "上次读到第 3 页", label: "接着读" }]);
 });
+
+test("on a news article the saved spot is a paragraph, not a page", () => {
+  const r = reader({ progress: { block: "p2", off: 0.32, ratio: 0.33 } });
+  r.PR.noPdf = () => true;  // 新聞沒有 PDF（ticket 131）
+  r.block("p2", 1000, 2000);
+  r.PR.blockById = { p2: { id: "p2", page: 3 } };
+  assert.equal(r.PR.restoreProgress(), true);
+  assert.deepEqual(r.toasts, [{ text: "已回到上次读到第 3 段", label: "回到顶部" }]);
+});

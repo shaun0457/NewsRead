@@ -95,6 +95,7 @@ function loadExporter({ configured = false, selectedPath = "C:\\Vault", desktop 
   const window = { PR, ...(desktop ? { easyreadDesktop: { pickFolder: async () => selectedPath } } : {}) };
   vm.runInNewContext(exportSource, { window });
   return {
+    PR,
     requests,
     button,
     dialog,
@@ -144,4 +145,14 @@ test("Obsidian export warns about handwritten strokes but excludes deleted strok
   await app.click();
   const docs = app.requests.find(request => request.path === "/api/reader/export/obsidian").options.body.documents;
   assert.ok(docs.every(doc => doc.body.includes("本次匯出未包含 2 筆手寫註記。")));
+});
+
+test("a news article exports its note under an article-note heading", async () => {
+  const app = loadExporter({ configured: true });
+  app.PR.noPdf = () => true;  // 新聞沒有 PDF（ticket 131）
+  await app.click();
+  const sent = app.requests.find((request) => request.path === "/api/reader/export/obsidian").options.body.documents;
+  const analysis = sent.find((doc) => doc.kind === "analysis");
+  assert.match(analysis.body, /## 文章筆記/);
+  assert.doesNotMatch(analysis.body, /論文筆記/);
 });

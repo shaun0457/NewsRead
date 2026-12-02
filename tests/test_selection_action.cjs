@@ -124,3 +124,11 @@ test("selection listeners are registered once", () => {
   assert.equal(docListeners.keyup.length, 1);
   assert.equal(docListeners.selectionchange.length, 1);
 });
+
+test("on a news article the paper-note button says article note", () => {
+  const { PR, select, bar } = setup();
+  PR.noPdf = () => true;  // 新聞沒有 PDF（ticket 131）
+  select();
+  assert.match(bar.innerHTML, /文章筆記/);
+  assert.doesNotMatch(bar.innerHTML, /论文笔记/);
+});

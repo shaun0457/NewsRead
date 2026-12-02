@@ -143,7 +143,7 @@ def _marks(ws: Workspace, colors: set[str] | None = None) -> str:
             + "\n".join(parts) + ("\n（標記太多，只列出一部分；Claude Code 可以 Read reader.json 查看全部）" if used > MARKS_BUDGET else ""))  # i18n-ok
 
 
-MARK_WORDS = re.compile(r"[標标][紅红黃黄綠绿藍蓝記记了過过的出注]|劃線|划线|劃過|划过|劃的|划的|畫線|画线|高亮|塗|涂|顏色|颜色|[紅红黃黄綠绿藍蓝][色的]|筆記|笔记|批註|批注|標記|标记|我的問題|我的问题|highlight", re.I)  # i18n-ok
+MARK_WORDS = re.compile(r"[標标][紅红黃黄綠绿藍蓝記记了過过的出注]|劃線|划线|畫記|画记|劃過|划过|劃的|划的|畫線|画线|高亮|塗|涂|顏色|颜色|[紅红黃黄綠绿藍蓝][色的]|筆記|笔记|批註|批注|標記|标记|我的問題|我的问题|highlight", re.I)  # i18n-ok
 
 
 def wants_marks(text: str) -> tuple[bool, set[str] | None]:
