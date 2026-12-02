@@ -69,12 +69,15 @@ _END = frozenset({  # i18n-ok 出現在文章後半、之後都是網站的東�
     "延伸閱讀", "延伸阅读", "相關新聞", "相关新闻", "相關文章", "相关文章", "推薦閱讀", "推荐阅读", "熱門新聞", "热门新闻",  # i18n-ok
     "更多新聞", "更多新闻", "文章標籤", "文章标签", "免責聲明", "免责声明",  # i18n-ok
     "related", "related articles", "related stories", "more stories", "read next", "recommended", "you may also like",
-    "disclaimer", "sources",
+    "disclaimer",  # 不含 sources：資料來源清單是引述的出處，要留著（_NAV 只拿掉標籤那一行）
 })
-_BOILER = re.compile(  # 網站固定附上的句子：贊助連結聲明、更正聯絡方式、留言規則、投資免責
-    r"may (?:contain|include) (?:affiliate )?links|may receive (?:a )?compensation|for any questions or corrections|"
-    r"\[email\s*protected\]|is not (?:investment|financial) advice|"
-    r"登入會員即可留言|登入會員才能留言|留言板規則|有權刪除留言|對留言系統使用者|不構成投資建議|不代表本(?:站|網|台)立場",  # i18n-ok
+BOILER_MAX = 300                      # 網站固定句子都不長；比這長的段落就算含有那些字，也當正文留著
+_BOILER = re.compile(  # 網站固定附上的句子：贊助連結聲明、更正聯絡方式、留言規則、本站的投資免責
+    r"(?:post|article|page|story|content) may (?:contain|include) (?:affiliate |sponsored )?links|"
+    r"contact .{0,80}for any questions or corrections|"
+    r"^(?:this|the) (?:article|content|post|information|material)\b.{0,200}\bnot (?:investment|financial) advice|"
+    r"登入會員即可留言|登入會員才能留言|留言板規則|有權刪除留言|對留言系統使用者|"  # i18n-ok
+    r"^本(?:文|報導|網站|內容|資訊).{0,40}不構成.{0,6}投資建議|不代表本(?:站|網|台)立場",  # i18n-ok
     re.I)
 _TIME_META = ("article:published_time", "og:article:published_time", "datepublished", "pubdate", "publishdate",
               "publish-date", "parsely-pub-date", "sailthru.date", "dc.date.issued", "date")
@@ -211,14 +214,16 @@ class _Page(HTMLParser):
     def _push(self, tag: str, a: dict) -> None:
         hint = " ".join((a.get("class", ""), a.get("id", ""), a.get("itemprop", "")))
         self.serial += 1
+        href = a.get("href", "").strip()
         e = {"tag": tag, "serial": self.serial, "skip": tag in _SKIP_TAGS,
+             "link": tag == "a" and bool(href) and not href.startswith("#"),  # 錨點（<a name>、href="#…"）不算連結
              "body": tag == "article" or "articlebody" in hint.lower() or bool(_BODY_HINT.search(hint)),
              "paywall": bool(_PAYWALL_HINT.search(hint))}
         self.stack.append(e)
         self.open[tag] = self.open.get(tag, 0) + 1
         self.skip_n += e["skip"]
         self.paywall_n += e["paywall"]
-        self.link_n += tag == "a"
+        self.link_n += e["link"]
         if tag in _CONTAINERS:
             self.containers.append(e["serial"])
         if e["body"]:
@@ -229,7 +234,7 @@ class _Page(HTMLParser):
         self.open[e["tag"]] -= 1
         self.skip_n -= e["skip"]
         self.paywall_n -= e["paywall"]
-        self.link_n -= e["tag"] == "a"
+        self.link_n -= e["link"]
         if self.containers and self.containers[-1] == e["serial"]:
             self.containers.pop()
         if self.bodies and self.bodies[-1] == e["serial"]:
@@ -423,7 +428,8 @@ def _drop_furniture(paras: list[dict]) -> list[dict]:
         if label in _END and out and before * 2 >= total:
             break
         before += len(p["text"])
-        if p.get("link", 0) >= LINK_SHARE or not _ALNUM.search(p["text"]) or label in _NAV or _BOILER.search(p["text"]):
+        if p.get("link", 0) >= LINK_SHARE or not _ALNUM.search(p["text"]) or label in _NAV or (
+                len(p["text"]) <= BOILER_MAX and _BOILER.search(p["text"])):
             continue
         out.append(p)
     return out

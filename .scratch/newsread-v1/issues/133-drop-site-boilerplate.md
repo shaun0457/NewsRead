@@ -9,11 +9,11 @@ Imported news pages keep site furniture as article paragraphs, and it is transla
 
 ## Done when
 
-- A paragraph that is 80 % or more link text is dropped
+- A paragraph that is 80 % or more link text is dropped; anchors (`<a name>`, `href="#…"`) do not count as links
 - A paragraph with no letters or digits is dropped
-- Known navigation labels and boilerplate sentences are dropped
-- An end marker (延伸閱讀, 相關新聞, 文章標籤, Related articles, Disclaimer, Sources…) cuts the rest, only when at least half of the article's text comes before it; earlier, only the label is dropped
-- Real paragraphs with a few links, and short real headings (Summary, Risks), stay
+- Known navigation labels are dropped, and known boilerplate sentences when the paragraph is 300 characters or shorter
+- An end marker (延伸閱讀, 相關新聞, 文章標籤, Related articles, Disclaimer…) cuts the rest, only when at least half of the article's text comes before it; earlier, only the label is dropped. "Sources" is only a label: a source list stays
+- Real paragraphs with a few links, story text that mentions words like "not investment advice", and short real headings (Summary, Risks), stay
 
 ## Out of scope
 

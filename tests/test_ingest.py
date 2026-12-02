@@ -141,6 +141,26 @@ class ExtractTest(unittest.TestCase):
         early = ingest.extract(f"<article><p>{body[0]}</p><h3>Related:</h3>{html[len(body[0]) + 7:]}</article>", URL)
         self.assertEqual(early["paragraphs"], body, "too early to be the end: only the label goes")
 
+    def test_story_text_that_mentions_boilerplate_words_stays(self):  # ticket 133
+        story = ["Shareholders may receive compensation under the settlement, the court said on Monday.",
+                 "金管會強調，相關說明僅供參考，不構成投資建議，投資人應自行評估風險。",  # i18n-ok 測試資料
+                 "Prosecutors said the case may include links to organised crime in three countries.",
+                 "Customers can claim refunds by writing to [email protected] before the end of the month.",
+                 "The paper's new editor said readers can contact the standards desk for any questions or corrections, "
+                 "a change from the old policy, under which complaints went to a general inbox that nobody checked for "
+                 "weeks; she added that the desk will publish a monthly note listing every correction it made, and that "
+                 "reporters must now keep their interview notes for two years so disputed quotes can be checked.",
+                 "Sources", "The figures come from the company's annual report and two analyst notes."]
+        html = "<article>" + "".join(f"<p>{t}</p>" for t in story) + "</article>"
+        self.assertEqual(ingest.extract(html, URL)["paragraphs"], [t for t in story if t != "Sources"])
+
+    def test_anchors_are_not_links(self):  # ticket 133
+        body = [f"Real paragraph number {i} has enough words to count as story text." for i in range(3)]
+        paras = "".join(f"<p>{t}</p>" for t in body)
+        self.assertEqual(ingest.extract(f"<body><a name='top'><article>{paras}</article></body>", URL)["paragraphs"], body)
+        heading = ingest.extract(f"<article><h2><a href='#risks'>Risks</a></h2>{paras}</article>", URL)
+        self.assertEqual(heading["paragraphs"], ["Risks", *body])
+
 
     def test_page_wrapped_in_a_form(self):
         html = '<body><form id="aspnetForm"><article><p>Example text inside an ASP.NET page.</p></article></form></body>'
