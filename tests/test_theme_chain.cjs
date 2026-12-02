@@ -37,6 +37,18 @@ test("every link shows its source: a safe url link, an item, or an explicit no-s
   assert.match(html, /沒有出處/);
 });
 
+test("an item source shows the item's title, linked to the reader (ticket 126)", () => {
+  const links = [link({ source: { item_id: "w1" } }), link({ index: 1, source: { item_id: "gone" } })];
+  const html = render(view(links), { items: [{ id: "w1", title: "範例晶圓廠 <擴產>" }] });
+  assert.match(html, /<a class="cite" href="\/read\/w1" title="範例晶圓廠 &lt;擴產&gt;" data-no-i18n>範例晶圓廠 &lt;擴產&gt;<\/a>/);
+  assert.doesNotMatch(html, /資料 w1/);
+  assert.match(html, /<span class="cite" data-no-i18n>資料 gone<\/span>/);  // 不在資料庫：照舊顯示 id
+  const rows = C.cmpRows(link({ source: { item_id: "w1" } }), { from: "從", to: "到", relation: "關係", sourceCol: "出處", noSource: "沒有出處", item: (id) => "資料 " + id }, false);
+  assert.equal(rows[2][1], "範例晶圓廠 <擴產>");
+  const html2 = render(view([link({ source: { item_id: "a/b?c" } })]), { items: [{ id: "a/b?c", title: "T" }] });
+  assert.match(html2, /href="\/read\/a%2Fb%3Fc"/);
+});
+
 test("AI inference links are dashed and marked until I confirm them; confirmed ones say so", () => {
   const html = render(view([link({ index: 0, source: null, inferred: true }), link({ index: 1, source: null, inferred: true, confirmed: true }), link({ index: 2 })], { unconfirmed: 1 }));
   const items = html.split("<li").slice(1);

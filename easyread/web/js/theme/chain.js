@@ -177,7 +177,7 @@ window.PR = window.PR || {};
 
   /* 比較用：一環的各欄位顯示成文字（新版的環節，或我的草稿轉成的環節） */
   function cmpRows(link, tx, withCompany) {
-    const src = (s) => { const v = sourceView(s); return v.kind === "url" ? v.url : v.kind === "item" ? tx.item(v.id) : tx.noSource; };
+    const src = (s) => { const v = sourceView(s); return v.kind === "url" ? v.url : v.kind === "item" ? itemText(v.id, tx) : tx.noSource; };
     const rows = [[tx.from + " → " + tx.to, nodeText(link.from) + " → " + nodeText(link.to)], [tx.relation, link.relation || ""],
                   [tx.sourceCol, src(link.source)]];
     if (withCompany) {
@@ -256,7 +256,7 @@ window.PR = window.PR || {};
     rows.push({ label: tx.fOneLiner, hidden: true, value: text(f.one_liner), prov: prov.one_liner });
     rows.push({ label: tx.fAnalogy, hidden: true, value: text(f.analogy), prov: prov.analogy });
     const o = f.origin;
-    const origin = o ? [o.kind === "market_first" ? tx.originMarket : tx.originNews, o.item_id ? tx.item(o.item_id) : "", o.rotation_event || ""]
+    const origin = o ? [o.kind === "market_first" ? tx.originMarket : tx.originNews, o.item_id ? itemText(o.item_id, tx) : "", o.rotation_event || ""]
       .filter(Boolean).join(" · ") : tx.pvBlank;
     rows.push({ label: tx.fOrigin, hidden: true, value: origin, prov: prov.origin });
     (Array.isArray(f.second_order) ? f.second_order : []).forEach((s, i) =>
@@ -286,11 +286,22 @@ window.PR = window.PR || {};
       + `<button class="btn sm primary" value="publish">${esc(tx.pvConfirm(next))}</button></div></form>`;
   }
 
+  /* 資料庫裡那則資料的標題（ticket 126）；名單沒載入或那則不在資料庫就是 null，畫面改顯示「資料 {id}」 */
+  function itemTitle(id) {
+    const hit = (S.items || []).find((it) => it.id === id);
+    return hit && typeof hit.title === "string" && hit.title.trim() ? hit.title : null;
+  }
+  const itemText = (id, tx) => itemTitle(id) || tx.item(id);
+
   /* ---------- 畫面 ---------- */
   function sourceHtml(src, tx) {
     const s = sourceView(src);
     if (s.kind === "url") return `<a class="cite" href="${esc(s.url)}" title="${esc(s.url)}" target="_blank" rel="noopener noreferrer" data-no-i18n>${esc(s.url)}</a>`;
-    if (s.kind === "item") return `<span class="cite" data-no-i18n>${esc(tx.item(s.id))}</span>`;
+    if (s.kind === "item") {
+      const title = itemTitle(s.id);
+      return title ? `<a class="cite" href="/read/${esc(encodeURIComponent(s.id))}" title="${esc(title)}" data-no-i18n>${esc(title)}</a>`
+                   : `<span class="cite" data-no-i18n>${esc(tx.item(s.id))}</span>`;
+    }
     return `<span class="cite none">${esc(tx.noSource)}</span>`;
   }
 
@@ -601,7 +612,7 @@ window.PR = window.PR || {};
       const b = PR.$("[data-act=compare]", root);
       if (b) b.setAttribute("aria-expanded", "true");
     });
-    loadLists().then(() => { const t = PR.$("#title"); if (t) t.textContent = S.title; });
+    loadLists().then(() => { if (S.view && !S.editing) render(); else { const t = PR.$("#title"); if (t) t.textContent = S.title; } });  // 出處要等資料名單才有標題
     load();
   }
 
