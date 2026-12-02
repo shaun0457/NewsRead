@@ -258,7 +258,7 @@ test("the reader source line shows outlet, publish time with its source, fetch t
   const PR = sourceLinePR();
   const html = PR.sourceLineHtml({
     publisher: "Yahoo News", published_at: "2026-12-02T18:30:04+00:00", time_source: "metadata",
-    fetched_at: "2026-12-03T03:30:41+08:00", canonical_url: "https://tw.stock.yahoo.com/news/a-1.html",
+    fetched_at: "2026-12-03T03:30:41+08:00", url: "https://tw.stock.yahoo.com/news/a-1.html",
   });
   assert.match(html, /^<p class="src-line"><span>Yahoo News<\/span>/);
   assert.match(html, /發布 .+（來源：頁面 metadata）/);
@@ -280,4 +280,12 @@ test("papers (no time_source) get no source line", () => {
   const PR = sourceLinePR();
   assert.equal(PR.sourceLineHtml({ arxiv: "1706.03762", venue: "NeurIPS", url: "https://arxiv.org/abs/1706.03762" }), "");
   assert.equal(PR.sourceLineHtml(undefined), "");
+});
+
+test("the link uses the server-checked url, not the page's raw canonical", () => {
+  const PR = sourceLinePR();
+  const html = PR.sourceLineHtml({ publisher: "", time_source: "unknown", canonical_url: "https://other.example.net/", url: "https://news.example.com/story-1" });
+  assert.match(html, /<span>news\.example\.com<\/span>/);
+  assert.match(html, /href="https:\/\/news\.example\.com\/story-1"/);
+  assert.doesNotMatch(html, /other\.example\.net/);
 });

@@ -96,12 +96,13 @@
   const readHref = (id) => "/read/" + encodeURIComponent(id);
 
   /* 閱讀頁標題下的來源行（Mockup A）：媒體 · 發布時間（來源）· 抓取時間 · 原始連結。
-     只給匯入的新聞（meta 有 time_source）；論文沒有這些欄位，回空字串。原始連結只收 http(s)。 */
+     只給匯入的新聞（meta 有 time_source）；論文沒有這些欄位，回空字串。原始連結只收 http(s)。
+     網址用 meta.url（後端已驗證過的 canonical 或實際抓到的網址），不用 canonical_url（頁面宣告的原始值，可能指向首頁或別站）。 */
   PR.sourceLineHtml = function (m) {
     if (!m || !m.time_source) return "";
     let link = null;
     try {
-      const u = new URL(m.canonical_url || m.url || "");
+      const u = new URL(m.url || m.source_url || "");
       if (u.protocol === "http:" || u.protocol === "https:") link = u;
     } catch (e) { /* 沒有網址或不是網址：不放連結 */ }
     const who = m.publisher || (link ? link.hostname.replace(/^www\./, "") : "");
