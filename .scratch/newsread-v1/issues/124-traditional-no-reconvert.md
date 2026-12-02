@@ -1,6 +1,6 @@
 # 124 — 已經是繁體的文字不再被 s2twp 換詞
 
-**Status:** in-review
+**Status:** done（PR #128，2026-12-02）
 **GitHub:** #124
 
 ## 為什麼

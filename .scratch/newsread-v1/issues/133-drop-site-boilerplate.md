@@ -1,6 +1,6 @@
 # 133 Drop site boilerplate from imported news text
 
-**Status:** in-review
+**Status:** done（PR #134，2026-12-02）
 **GitHub:** #133
 
 ## Problem

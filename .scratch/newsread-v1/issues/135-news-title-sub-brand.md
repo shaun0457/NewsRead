@@ -1,6 +1,6 @@
 # 135 Drop the publisher's sub-brand from news titles
 
-**Status:** in-review
+**Status:** done（PR #137，2026-12-02）
 **GitHub:** #135
 
 ## Problem

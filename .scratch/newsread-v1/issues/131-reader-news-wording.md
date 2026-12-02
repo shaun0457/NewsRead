@@ -1,6 +1,6 @@
 # 131 — 閱讀頁對新聞用新聞的說法
 
-**Status:** in-review
+**Status:** done（PR #132，2026-12-02）
 **GitHub:** #131
 
 ## 為什麼

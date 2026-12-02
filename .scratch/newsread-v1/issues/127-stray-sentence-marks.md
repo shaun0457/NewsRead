@@ -1,6 +1,6 @@
 # 127 — 新聞譯文裡不再留下 ‖
 
-**Status:** in-review
+**Status:** done（PR #130，2026-12-02）
 **GitHub:** #127
 
 ## 為什麼
