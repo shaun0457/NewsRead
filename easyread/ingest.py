@@ -403,6 +403,49 @@ def split_title(title: str) -> tuple[str, str]:
     return title, ""
 
 
+# 標題結尾常見的版面名稱：媒體名稱拿掉之後，結尾剩這種短詞才一起拿掉
+_SECTIONS = frozenset({  # i18n-ok 媒體版面名稱
+    "財經", "國際", "科技", "產業", "股市", "台股", "美股", "證券", "要聞", "焦點", "新聞", "即時", "即時新聞", "政治", "社會",  # i18n-ok
+    "兩岸", "頭條", "市場", "金融", "全球", "生活", "地方", "娛樂", "體育", "財經新聞", "國際新聞", "科技新聞",  # i18n-ok
+    "markets", "market", "business", "technology", "tech", "world", "finance", "economy", "news", "stocks", "investing",
+})
+
+
+def _squash(s: str) -> str:
+    return re.sub(r"[\s.\-_]+", "", s).casefold()
+
+
+def _names_site(segment: str, names: list[str]) -> bool:
+    """這一段是不是媒體名稱：跟媒體名稱或網站主機名互相包含（不分大小寫、不看空白和點）。"""
+    seg = _squash(segment)
+    return bool(seg) and any(n and (n in seg or seg in n) for n in names)
+
+
+def clean_title(title: str, publisher: str, url: str) -> str:
+    """去掉標題結尾的「｜版面｜媒體」：先拿掉媒體名稱那幾段，之後結尾剩下的版面名稱（_SECTIONS）也拿掉。
+    沒拿掉媒體名稱時版面名稱也不動（「- 財經」單獨出現時是版面，也只在它前面還有夠長的標題時才拿）；剩下的標題少於 4 個字就照原樣。"""
+    host = (urlsplit(url).hostname or "").removeprefix("www.")
+    brand = host.split(".")[-3] if host.endswith((".com.tw", ".co.uk", ".com.hk", ".co.jp")) and host.count(".") >= 2 else (host.split(".")[-2] if host.count(".") >= 1 else host)
+    names = [n for n in {_squash(publisher), _squash(brand)} if len(n) >= 2]
+    parts = [p for p in _TITLE_SEP.split(title)]
+    if len(parts) < 2:
+        return title
+    keep = list(parts)
+    dropped_site = False
+    while len(keep) > 1 and _names_site(keep[-1], names):
+        keep.pop()
+        dropped_site = True
+    while len(keep) > 1 and keep[-1].strip().casefold() in _SECTIONS and (dropped_site or len(keep) == 2):
+        keep.pop()
+    if len(keep) == len(parts):
+        return title
+    main = title
+    for p in parts[len(keep):][::-1]:
+        main = main[: main.rfind(p)].rstrip(" |-–—｜")  # i18n-ok 標題分隔符號
+    main = main.strip()
+    return main if len(main) >= 4 and not _names_site(main, names) else title
+
+
 def extract(html: str, url: str) -> dict:
     """從 HTML 抽出標題、媒體、發布時間、正文段落。抽不到正文時 paragraphs 是空的。"""
     page = _Page()
@@ -415,8 +458,9 @@ def extract(html: str, url: str) -> dict:
     ld = articles[0] if articles else {}
     m = page.meta
     plain_title, site = split_title(page.title)
-    title = _text_of(m.get("og:title")) or _text_of(m.get("twitter:title")) or _text_of(ld.get("headline")) or plain_title
     publisher = _text_of(m.get("og:site_name")) or _text_of(ld.get("publisher")) or site or urlsplit(url).hostname or ""
+    title = clean_title(_text_of(m.get("og:title")) or _text_of(m.get("twitter:title")) or _text_of(ld.get("headline")) or plain_title,
+                        publisher, url)
     raw_times = [m.get(k, "") for k in _TIME_META] + [_text_of(ld.get("datePublished"))] + page.times
     raw = next((t for t in raw_times if t), "")
     published = next((parse_time(t) for t in raw_times if parse_time(t)), None)
