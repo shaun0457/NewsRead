@@ -3242,5 +3242,13 @@
   "這則新聞的重點是什麼？可以用比較白話的方式說明嗎？": "What is the main point of this story? Can you explain it in plain words?",
   "這件事對相關的公司或產業有什麼影響？": "How does this affect the companies or industries involved?",
   "文章的說法有哪些依據？還缺哪些資訊才能判斷？": "What does the article base its claims on? What is still missing to judge them?",
-  "請依我畫記的段落，整理這篇文章的重點。": "Summarize the main points of this article from the passages I highlighted."
+  "請依我畫記的段落，整理這篇文章的重點。": "Summarize the main points of this article from the passages I highlighted.",
+  "RSS 清單最多 {n} 個。": "The RSS list holds at most {n} feeds.",
+  "找不到這個 RSS。": "This RSS feed was not found.",
+  "抓取失敗": "Fetch failed",
+  "正在抓取，請稍後再試。": "Already fetching. Try again shortly.",
+  "網址不正確或不允許。": "The URL is invalid or not allowed.",
+  "請貼上 RSS 網址。": "Paste an RSS URL.",
+  "這個 RSS 已經在清單裡了。": "This RSS feed is already in the list.",
+  "這個網址不是 RSS 或 Atom feed。": "This URL is not an RSS or Atom feed."
 }

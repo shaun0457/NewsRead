@@ -199,7 +199,7 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
 - 抓網址：`{url}`。網址先正規化（小寫主機、去掉 `#`、utm / fbclid / gclid 等追蹤參數、AMP 版的 `amp.` 主機、結尾 `/amp` 或 `.amp`、`?amp=1`），貼的網址已經匯入過，就重抓那一則（見下）。抓了之後再看轉址後的網址和可信的 canonical 網址（同一個網站：主機名稱最後兩段相同，`com.tw`、`co.uk` 這種看三段；不是首頁），其中一個已經匯入過，就是同一則：用這次抓到的內容比對，沒變回 `unchanged`（不新增版本），變了回 `updated`（存新版本，舊版留在 `versions/`）；重抓失敗、抽不到正文、這次只抓到付費牆預覽但原本是全文、正在翻譯時保留原本的，回 `exists` 加 `refetch: {kind, message}`（固定的類別和訊息）。手動貼過全文的不重抓（`refetch.kind` 是 `manual`）。發布時間已經記了就不改。新的一則用可信的 canonical 網址（沒有就用轉址後的網址）算 ID，也是回傳的 `url`。貼的網址和 ID 不同時記成別名（書庫根目錄的 `.url-aliases.json`，最多 20000 筆，多的丟最舊的），之後再貼時知道是哪一則（重抓失敗也一樣），手動貼全文帶這個網址也會更新同一則。轉址最多跟 5 次，超過回 502、`kind: "redirect"`。只抓公開網路上的 http / https 網址，指向本機或內網的回 400、`kind: "invalid_url"`。抓取走共用的抓取規則（逾時、大小、重試、每小時上限，見 `easyread/fetch.py`）。
 - 手動貼全文：`{text, title?, publisher?, published_at?, url?}`。`published_at` 要是帶時區的 ISO 8601，沒填就是時間不明。給了 `url` 而且那篇已經在，就存成新版本（原本只有預覽時用這個補全文）；沒填的媒體、發布時間沿用原本抓到的。發布時間記了就不改：那篇已經有時間、又填了不同的時間，回 400 `bad_input`；原本時間不明的，填了就補進資料和 Story。
 - 標題依序取 `og:title`、`twitter:title`、JSON-LD 的 `headline`、`<title>`，再去掉結尾的「｜版面｜媒體」：名稱是媒體名稱（`og:site_name` 等）和網站名稱（`site_of` 的第一段，例如 setn、businesstimes）。段落跟名稱一樣、含中文名稱、是中文名稱的開頭，或英文名稱是這段開頭或結尾的整個字而其他字都不是小寫開頭（「CNN Politics」）時算媒體名稱，先拿掉；少於 3 個字母的英文名稱（FT、AP）不比。接著結尾剩下的常見版面名稱（財經、國際、Markets…）也拿掉；只有兩段時結尾是版面名稱也拿。剩下少於 4 個字、或剩下的就是媒體名稱時照原樣（`clean_title`，ticket 123）。
-- 成功回 200：`{status, id, title, publisher, published_at, time_source, published_raw, fetched_at, url, paragraphs, chars, preview_only, same_language, hant_converted, added, translate}`。`status` 是 `created` / `updated` / `unchanged` / `exists`；`time_source` 是 `metadata`（頁面標的時間）、`user`（手動填的）或 `unknown`（時間不明，`published_at` 是空字串，`published_raw` 是頁面上沒有時區的原文）。
+- 成功回 200：`{status, id, title, publisher, published_at, time_source, published_raw, fetched_at, url, paragraphs, chars, preview_only, same_language, hant_converted, added, translate}`。`status` 是 `created` / `updated` / `unchanged` / `exists`；`time_source` 是 `metadata`（頁面標的時間）、`user`（手動填的）、`rss`（頁面沒有、RSS 有，見 4.68）或 `unknown`（時間不明，`published_at` 是空字串，`published_raw` 是頁面上沒有時區的原文）。
 - 失敗回 `{error, kind}`，`error` 是固定的一句話，不帶上游原文或使用者輸入：輸入不對 400（`bad_input`、`invalid_url`）、這篇正在翻譯 409（`busy`）、抽不到正文 422（`no_text`）、body 超過 2 MB 413（`too_large`）、其他沒預期的錯誤 500（`internal`，例外原文不回、log 只記類型）、抓取失敗 502（`timeout`、`blocked`、`paywall`、`not_found`、`unsupported`、`too_large`、`over_limit`、`network`、`upstream`、`redirect`）。
 - 每則資料自成一個 Story；時間不明的 Story 不記發布時間（不拿抓取時間代替），不納入事件驗證。原文是中文的不送翻譯（譯文語言是台灣繁體、原文是簡體時，用 OpenCC 的 s2twp 轉成繁體放譯文欄，轉出來的「臺」換回「台」（原文本來寫「臺」的不動），不叫 AI，原文保留，`hant_converted` 是 true；原文已經是繁體就照放，閱讀頁打開時也不再轉）；其他照「導入後自動翻譯」設定排進翻譯。頁面段落太多或太長時截到一則資料收得下的量（2000 段、40 萬字），`meta.truncated` 記為 true。
 - 台灣繁體的轉換（介面文字、AI 譯文、簡體原文）都走 `i18n.tw_convert`：s2twp 轉字和用詞，但已經寫成繁體的「對象、類型、項目、數據、登錄、代碼、消息、腳本」不換詞，轉出來的「臺」換回「台」，原文本來寫「臺」的不動（ticket 124）。
@@ -230,6 +230,17 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
 - `items` 依重要度（高、中、未分類、低、雜訊）再依時間（新的在前）排，每則 `{id, title, publisher, published_at, time_known, at, url, preview_only, state, importance, stale, retrospective, reader_url, top, entities, theses}`。`importance` 是它對各論點最高的一級（有論點就只看論點，沒有論點才看各追蹤對象，見規格「雜訊是相對的」）；`top` 是決定這一級的那個判斷（所以標籤和理由一定對得上） `{kind, id, relation, importance, confidence, reason}`；`entities`、`theses` 是相對於每個追蹤對象 / 論點的判斷（欄位同 4.66，論點另有 `claim`、`theme_name`）。沒有分類結果的資料 `top` 是 `null`、兩個清單是空的；分類結果讀不出來或格式不對的判斷也當成沒有。
 - **揭露紀錄**：讀取全部做完之後，用一個交易替回傳的每一則、而且有分類結果的資料寫揭露紀錄（地點 = `today`，同一則只記第一次），寫完才回傳；寫不進去整個請求失敗（500），不回任何 AI 的看法，也不會留下一部分紀錄。被篩掉或超過 `limit` 沒回的不寫。`counts` 和 `entities` 只有數量，沒有個別資料的看法，不算揭露。
 - 資料庫被鎖住或讀寫出錯時回 500，訊息是固定的一句，不帶原始錯誤。
+
+## 4.68 新聞 RSS (`/api/feeds`)
+
+使用者維護的 RSS / Atom 清單（`easyread/feeds.py`，ticket 19）。背景排程每 15 分鐘抓一輪，關機或休眠錯過的時段開機後補一次（排程器的規則）；新文章走 4.65 的匯入（之後照常自動翻譯、排進 AI 分類，額度保護也照常）。
+
+- `GET /api/feeds`：`{feeds, interval, max}`。`feeds` 每個 `{id, url, title, added_at, last_attempt, last_success, failures, error, error_message, next_at}`：`failures` 是連續失敗次數（成功就歸零），`error` 只是類別（4.65 的抓取錯誤類別，或 `bad_feed`），`error_message` 是對應的固定訊息，`next_at` 是下一輪大約的時間。
+- `POST /api/feeds {url}`：先抓一次確認是 RSS 2.0、RSS 1.0（RDF）或 Atom，成功才加進清單，回 `{feed, entries}`（`entries` = 這次看到幾則）。只貼網域和路徑時補 `https://`。錯誤回 `{error, kind, field}`：網址不對 400（`bad_input`）、不是 feed 400（`bad_feed`，含有 DOCTYPE / ENTITY 宣告的 XML 也算）、抓不到 400（抓取錯誤類別）、已經在清單裡 409（`exists`）、清單滿了 400（`too_many`，最多 200 個）。
+- `POST /api/feeds/{id}/remove`：移除（也清掉它處理過的文章紀錄，已匯入的文章不動）。`POST /api/feeds/{id}/retry`：馬上抓這個 feed 一次，回 `{feed, imported}`；排程正在抓時回 409（`busy`）。找不到回 404。都要帶 `X-Token`，body 最多 4 KB。
+- 每一輪：依清單順序抓每個 feed（feed 本身最多 2 MB、看前 100 則），處理過的文章不再抓；已經在資料庫裡的（含別名）只記下來、不重抓。新加的 feed 第一輪只匯入最新的 5 則，其他的記成處理過。每一輪最多匯入 8 則（文章頁面和手動貼連結共用每小時的抓取上限），最多跑 10 分鐘，剩下的留給下一輪。暫時性的錯誤（逾時、網路、上游、抓取上限、正在翻譯）下一輪重試，一則最多試 3 次；其他錯誤（抽不到正文、找不到…）不重試。每個 feed 處理過的紀錄最多留 2000 筆。
+- 文章頁面上沒有帶時區的發布時間、RSS 有的，用 RSS 的時間，`time_source` 是 `rss`。
+- 錯誤只存類別，不存上游原文；log 也只記類別。
 
 ## 4.7 AI 引擎與自帶 key (`/api/ai/*`)
 

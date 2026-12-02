@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from . import __version__, answer_styles, figures, chat, chat_models, chat_store, cli_models, config, detect, documents, engines, i18n, langs, notehelp, open_link, paperdata, pdfwork, prefs, settings_api, trash, library_api, translate_api, updates, usage, wsock, jobs_api, presets as api_presets
 from . import article_ask, ingest, planning_store
 from . import ai_engines, chain, entities, ledger, narratives, reader_api, triage, usage_report
-from . import today  # 今日新聞（ticket 15）
+from . import feeds, today  # 今日新聞（ticket 15）、新聞 RSS（ticket 19）
 from .log import log, tail
 from .jobs import Jobs, LedgerMeter
 from .library import Library
@@ -391,6 +391,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"error": tr("本機資料庫暫時不能用，請稍後再試。")})
         return self._json(200, result) if result is not None else self._json(404, {"error": "not found"})
 
+    def _feeds(self, call):
+        """新聞 RSS API 的錯誤對應：輸入不對或抓不到 400（附類別），找不到 404；回應和 log 都不帶上游原文。"""
+        try:
+            result = call()
+        except feeds.FeedError as e:
+            return self._json(409 if e.kind in ("exists", "busy") else 400, {"error": e.message, "kind": e.kind, "field": e.field})
+        except feeds.NotFound:
+            return self._json(404, {"error": tr("找不到這個 RSS。")})
+        except sqlite3.Error as e:
+            log.warning("RSS 資料庫錯誤 %s", type(e).__name__)
+            return self._json(500, {"error": tr("本機資料庫暫時不能用，請稍後再試。")})
+        return self._json(200, result) if result is not None else self._json(404, {"error": "not found"})
+
     def _ai(self, call, failed: str | None = None):
         """AI 引擎設定 API 的錯誤對應。回應和 log 都不帶 key 或上游原文。failed：其他錯誤時的固定訊息。"""
         try:
@@ -425,6 +438,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._page(WEB / "today.html")
         if triage.handles(path):  # AI 分類的狀態和結果（ticket 14）
             return self._entities(lambda: triage.api_get(app, path), tr("這則還沒有排進 AI 分類。"))
+        if feeds.handles(path):  # 新聞 RSS 清單和狀態（ticket 19）
+            return self._feeds(lambda: feeds.api_get(app, path))
         if narratives.handles(path):  # 題材頁與論點（ticket 57）
             return self._entities(lambda: (chain.api_get(app, path, {}) or narratives.api_get(app, path, {k: v[0] for k, v in parse_qs(url.query).items()})),
                                   tr("找不到這個題材或論點。"))
@@ -649,6 +664,17 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, RecursionError):
                 return self._json(400, {"error": tr("資料格式不對。")})
             return self._entities(lambda: today.api_post(app, path, data))
+
+        if feeds.handles(path):  # 新聞 RSS：新增、移除、立即重試（ticket 19）
+            try:
+                body = self._body(feeds.MAX_BODY)
+            except ValueError:
+                return self._json(413, {"error": tr("資料太大。")})
+            try:
+                data = json.loads(body or b"{}")
+            except (ValueError, RecursionError):
+                return self._json(400, {"error": tr("資料格式不對。")})
+            return self._feeds(lambda: feeds.api_post(app, path, data))
 
         if triage.handles(path):  # 重試 AI 分類（ticket 14）；body 讀掉但不用（最多 1 KB）
             try:

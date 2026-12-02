@@ -751,7 +751,12 @@ def _kept(ws, kind: str, message_text: str) -> dict:
     return {**_summary(ws, "exists", False), "refetch": {"kind": kind, "message": message_text}}
 
 
-def _refresh(app, ws, info: dict) -> dict:
+def _page_time(info: dict, feed_time: str | None) -> dict | None:
+    """頁面 metadata 的時間優先；頁面沒有帶時區的時間時，用 RSS 給的（ticket 19，time_source = rss）。"""
+    return _time_fields(info["published_at"], "metadata") or _time_fields(parse_time(feed_time or ""), "rss")
+
+
+def _refresh(app, ws, info: dict, feed_time: str | None = None) -> dict:
     """已經匯入過的那則：用這次抓到的內容比對。內容一樣是 unchanged（不新增版本），變了是 updated（舊版留在 versions/）。
     下面這些保留原本的、回 exists 加原因：抽不到正文、這次只抓到付費牆預覽但原本是全文、正在翻譯、內容不能存。
     發布時間已經記了就不改（原本不明的才補上）。"""
@@ -766,7 +771,7 @@ def _refresh(app, ws, info: dict) -> dict:
     known = parse_time(old.get("published_at") or "")
     try:
         return _store(app, "\n\n".join(info["paragraphs"]), title=info["title"], url=src, meta=_fetched_meta(info),
-                      time=None if known else _time_fields(info["published_at"], "metadata"))
+                      time=None if known else _page_time(info, feed_time))
     except IngestError as e:
         return _kept(ws, e.kind, e.message)
 
@@ -775,14 +780,15 @@ def _fetch(app, url: str):
     return fetch.fetch(url, source=SOURCE, accept=ACCEPT, **dict(getattr(app, "fetch_options", None) or {}))
 
 
-def from_url(app, url: str) -> dict:
+def from_url(app, url: str, feed_time: str | None = None) -> dict:
     """抓網址並匯入。
     重複的判斷：先看貼的網址；抓了之後再看轉址後的網址和可信的 canonical 網址（trusted_canonical）。
     新的一則用 canonical（沒有就用轉址後的網址）當 ID 和 source_url，貼的網址記成別名（_add_alias）。
     已經匯入過的（#100）：重抓一次，內容有變才存新版本（_refresh）；重抓失敗保留原本的，回 exists 加 refetch 原因。
     手動貼過全文的不重抓（不讓網頁上的預覽蓋掉）。
     轉址次數的上限是 fetch.Limits.max_redirects，超過就是 redirect 錯誤。
-    app.fetch_options（測試用）會原樣交給 fetch.fetch：transport、budget、sleep…；平常沒有，用真的網路和共用上限。"""
+    app.fetch_options（測試用）會原樣交給 fetch.fetch：transport、budget、sleep…；平常沒有，用真的網路和共用上限。
+    feed_time：RSS 給的發布時間（feeds.py），頁面上沒有帶時區的時間時才用。"""
     clean = normalize(url)
     existing = _existing(app, clean)
     if existing is not None and ((existing.load("paper") or {}).get("meta") or {}).get("manual"):
@@ -807,11 +813,11 @@ def from_url(app, url: str) -> dict:
             if ((existing.load("paper") or {}).get("meta") or {}).get("manual"):
                 return _kept(existing, "manual", message("manual"))
     if existing is not None:
-        return _refresh(app, existing, info)
+        return _refresh(app, existing, info, feed_time)
     if not info["paragraphs"]:
         raise _error("no_text")
     result = _store(app, "\n\n".join(info["paragraphs"]), title=info["title"], url=canonical or final, meta=_fetched_meta(info),
-                    time=_time_fields(info["published_at"], "metadata"))
+                    time=_page_time(info, feed_time))
     _add_alias(app, clean, result["id"])
     return result
 

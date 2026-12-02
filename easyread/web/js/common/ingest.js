@@ -92,7 +92,7 @@
     const d = new Date(iso);
     return isNaN(d) ? PR.esc(iso) : PR.esc(d.toLocaleString(PR.lang === "en" ? "en" : "zh-TW", { dateStyle: "medium", timeStyle: "short" }));
   };
-  const TIME_SOURCE = { metadata: () => PR.t("頁面 metadata"), user: () => PR.t("使用者輸入"), unknown: () => PR.t("時間不明") };
+  const TIME_SOURCE = { metadata: () => PR.t("頁面 metadata"), user: () => PR.t("使用者輸入"), rss: () => "RSS", unknown: () => PR.t("時間不明") };
   const readHref = (id) => "/read/" + encodeURIComponent(id);
 
   function resultHtml(r) {
