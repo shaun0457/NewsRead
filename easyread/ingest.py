@@ -689,11 +689,12 @@ def _store(app, text: str, *, title: str, url: str | None, meta: dict, time: dic
     index.ensure_story(ws.id, stored)
     if stored:
         index.fill_story_time(ws.id, stored)  # 原本不明、這次補上的
+    from . import triage
     if status in ("created", "updated"):  # 新的或換了內容：排進 AI 分類（ticket 14）
-        from . import triage
         content = ((ws.load("paper") or {}).get("meta") or {}).get("content_sha256")
         if content:
             triage.enqueue(app, ws.id, content)
+    triage.record_day(app, ws)  # 哪一天（今日新聞用）：內容沒變但補上了發布時間也要更新
     translate = False
     if status in ("created", "updated") and not same and config.load().get("auto_translate", True):
         try:

@@ -5,14 +5,16 @@
 - 這頁顯示的是 AI 的看法，所以是 POST（要 X-Token，別的網站觸發不了）。讀取全部做完之後，用一個交易替每則實際回給畫面、
   而且有分類結果的資料寫揭露紀錄（地點 = today），寫完才回傳；寫不進去就整個請求失敗，不回任何 AI 的看法。
   被篩掉或超過上限沒回的資料不寫。
-- 哪一天：發布時間（時間不明就用匯入時間，跟分類一樣）換成台北時間的日期。
-- 上限：一次最多掃 MAX_SCAN 則待分類 / 已分類的資料（超過回 truncated）、最多回 MAX_LIMIT 則。
+- 哪一天：發布時間（時間不明就用匯入時間，跟分類一樣）換成台北時間的日期。匯入時記在 item_days（ticket 86），
+  這頁依日期查，上限只算今天的資料；還沒記過日期的舊資料照舊看最近 SCAN_DAYS 天有動靜的，讀到時順便補記。
+- 上限：今天的資料、和還沒記過日期的舊資料，各最多掃 MAX_SCAN 則（超過回 truncated）；最多回 MAX_LIMIT 則。
 - 今天有待分類的資料、而分類因為只有關不掉工具的 CLI（Codex、Antigravity）跑不了時，回 triage_block 說明（ticket 104）。
 """
 from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from . import ai_engines, entities, ledger, textitem, triage
@@ -27,8 +29,8 @@ LEVELS = ("high", "mid", "none", "low", "noise")  # 顯示順序；none = 還沒
 DEFAULT_LEVELS = ("high", "mid", "none")
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
-MAX_SCAN = 1000          # 一次最多讀幾則資料（依分類狀態更新時間，新的在前）
-SCAN_DAYS = 2            # 只看這麼多天內有動靜的：今天發布的資料不會比這更早排進分類
+MAX_SCAN = 1000          # 今天的資料最多讀幾則（依分類狀態更新時間，新的在前）；還沒記日期的舊資料另外最多這麼多則
+SCAN_DAYS = 2            # 還沒記日期的舊資料只看這麼多天內有動靜的：今天發布的資料不會比這更早排進分類
 CHUNK = 400              # SQL 一次放幾個參數
 MAX_FACETS = 200         # 追蹤對象篩選最多列幾個
 MAX_BODY = 1024          # POST body 上限（bytes）
@@ -121,25 +123,40 @@ def _triage_block(app, engine) -> dict | None:
 
 
 def _scan(s, lib, today, now) -> tuple[list[dict], bool]:
-    """今天的資料（只有 ID、標題、時間等，還沒有 AI 的看法），和有沒有因為上限沒掃完。"""
+    """今天的資料（只有 ID、標題、時間等，還沒有 AI 的看法），和有沒有因為上限沒掃完。
+    依 item_days 的日期找；還沒記日期的舊資料看最近 SCAN_DAYS 天有動靜的，讀到就補記日期（補記失敗不擋這頁）。"""
     start = (now.astimezone(TZ).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=SCAN_DAYS)).astimezone(timezone.utc)
     with s.index.read() as db:
-        rows = db.execute("SELECT item_id, state FROM triage_state WHERE updated_at>=? ORDER BY updated_at DESC, item_id LIMIT ?",
-                          (ledger.iso(start), MAX_SCAN + 1)).fetchall()
-    truncated = len(rows) > MAX_SCAN
-    out = []
-    for row in rows[:MAX_SCAN]:
+        rows = db.execute("SELECT t.item_id, t.state FROM item_days d JOIN triage_state t ON t.item_id=d.item_id WHERE d.day=? "
+                          "ORDER BY t.updated_at DESC, t.item_id LIMIT ?", (today.isoformat(), MAX_SCAN + 1)).fetchall()
+        legacy = db.execute("SELECT item_id, state FROM triage_state t WHERE updated_at>=? AND NOT EXISTS "
+                            "(SELECT 1 FROM item_days d WHERE d.item_id=t.item_id) ORDER BY updated_at DESC, item_id LIMIT ?",
+                            (ledger.iso(start), MAX_SCAN + 1)).fetchall()
+    truncated = len(rows) > MAX_SCAN or len(legacy) > MAX_SCAN
+    out, days = [], {}
+    for row, old in [(r, False) for r in rows[:MAX_SCAN]] + [(r, True) for r in legacy[:MAX_SCAN]]:
         try:
-            found = _item(lib, row["item_id"], today)
+            found = _item(lib, row["item_id"])
         except (DataReadError, OSError) as e:  # 一則讀不出來就跳過這則；log 只記 ID 和錯誤類型（原文可能帶本機路徑）
             log.warning("今日新聞略過讀不出來的資料 %s %s", row["item_id"], type(e).__name__)
             continue
-        if found:
+        if found is None:
+            continue
+        day = found["at"].astimezone(TZ).date()
+        if old:
+            days[row["item_id"]] = day.isoformat()
+        if day == today:
             out.append(found | {"id": row["item_id"], "state": row["state"]})
+    if days:
+        try:
+            s.set_days(days)
+        except sqlite3.Error as e:
+            log.warning("今日新聞補記日期失敗 %s", type(e).__name__)
     return out, truncated
 
 
-def _item(lib, item_id: str, today) -> dict | None:
+def _item(lib, item_id: str) -> dict | None:
+    """這則文章的時間、標題、來源；不是文章、找不到或讀不出時間回 None。"""
     ws = lib.ws(item_id) if lib is not None else None
     if ws is None:
         return None
@@ -147,14 +164,11 @@ def _item(lib, item_id: str, today) -> dict | None:
     if not textitem.is_text(meta):
         return None
     item = ws.load("item") or {}
+    found = triage.item_time(meta, item)  # 哪一天跟分類一樣看原始 meta，不看使用者改的
+    if found is None:
+        return None
+    at, known = found
     published = meta.get("published_at") or ""
-    known = meta.get("time_source", "unknown") != "unknown" and bool(published)  # 哪一天跟分類一樣看原始 meta，不看使用者改的
-    try:
-        at = ledger.parse_time(published if known else (item.get("added") or ""))
-    except ValueError:
-        return None
-    if at.astimezone(TZ).date() != today:
-        return None
     shown = dict(meta)
     override = item.get("meta_override")
     if isinstance(override, dict):  # 標題、來源顯示使用者改過的（跟資料庫列表一樣）

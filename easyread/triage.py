@@ -25,7 +25,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import ai_engines, article_ask, entities, ledger, narratives, quota_guard, textitem
@@ -83,6 +83,13 @@ CREATE TABLE IF NOT EXISTS triage_state (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS triage_due ON triage_state (state, next_at, updated_at);
+-- 每則資料是哪一天（台北日期：發布時間，不明就用匯入時間）。今日新聞依這個找今天的資料（ticket 86）。
+-- 匯入時寫；舊資料由今日新聞第一次讀到時補上。
+CREATE TABLE IF NOT EXISTS item_days (
+  item_id TEXT PRIMARY KEY,
+  day TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS item_days_day ON item_days (day);
 -- 分類結果（只能新增）。重新分類是新的一筆，舊的保留。
 CREATE TABLE IF NOT EXISTS triage_results (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -332,6 +339,20 @@ class Store:
                        "updated_at=excluded.updated_at", (item_id, content_hash, now))
             return True
 
+    def set_days(self, days: dict[str, str | None]) -> None:
+        """記下每則資料是哪一天（YYYY-MM-DD，台北）；None = 讀不出時間，拿掉舊的紀錄。"""
+        if not days:
+            return
+        for item_id in days:
+            _check_item(item_id)
+        with self.index.write() as db:
+            for item_id, day in days.items():
+                if day is None:
+                    db.execute("DELETE FROM item_days WHERE item_id=?", (item_id,))
+                else:
+                    db.execute("INSERT INTO item_days (item_id, day) VALUES (?,?) ON CONFLICT (item_id) DO UPDATE SET day=excluded.day",
+                               (item_id, day))
+
     def retry(self, item_id: str) -> dict:
         """手動重試失敗的（或還在等的）分類：次數歸零、馬上排。已經完成的不重做。"""
         _check_item(item_id)
@@ -414,13 +435,11 @@ class Store:
             self.enqueue(item_id, current)  # 內容在排隊期間換了：照新內容重排
             return "stale"
         decided_at = self.index.now()
-        published = meta.get("published_at") or ""
-        time_known = meta.get("time_source", "unknown") != "unknown" and bool(published)
-        when = published if time_known else ((ws.load("item") or {}).get("added") or "")
-        try:
-            at = ledger.parse_time(when)
-        except ValueError:
+        found = item_time(meta, ws.load("item") or {})
+        if found is None:
             return self._fail(item_id, content_hash, attempts, "NO_TIME")
+        at, time_known = found
+        when = meta.get("published_at") if time_known else (ws.load("item") or {}).get("added")
         ahead = at - ledger.parse_time(decided_at)
         if ahead >= timedelta(0):
             if ahead <= FUTURE_GRACE:
@@ -525,6 +544,22 @@ def _top(rated: list[dict]) -> str | None:
     return next((lvl for lvl in IMPORTANCE if lvl in levels), None)
 
 
+def item_time(meta: dict, item: dict) -> tuple[datetime, bool] | None:
+    """這則資料的時間和「是不是發布時間」：發布時間（time_source 不是 unknown 才算），不明就用匯入時間。
+    分類（未來的先等）和今日新聞（哪一天）都照這個；讀不出時間回 None。"""
+    published = meta.get("published_at") or ""
+    known = meta.get("time_source", "unknown") != "unknown" and bool(published)
+    try:
+        return ledger.parse_time(published if known else (item.get("added") or "")), known
+    except ValueError:
+        return None
+
+
+def day_of(meta: dict, item: dict) -> str | None:
+    found = item_time(meta, item)
+    return found[0].astimezone(TAIPEI).date().isoformat() if found else None
+
+
 # ---------- 給伺服器、排程器、匯入用 ----------
 PREFIX = "/api/triage"
 _STORES: dict[Path, Store] = {}
@@ -548,6 +583,15 @@ def enqueue(app, item_id: str, content_hash: str) -> bool:
     except (OSError, ValueError, sqlite3.Error) as e:
         log.warning("排進 AI 分類失敗 item=%s %s", item_id, type(e).__name__)
         return False
+
+
+def record_day(app, ws) -> None:
+    """匯入時呼叫：記下這則是哪一天（今日新聞用）。資料庫出錯不擋匯入，只寫 log（今日新聞讀到時會補）。"""
+    try:
+        meta = (ws.load("paper") or {}).get("meta") or {}
+        store(app).set_days({ws.id: day_of(meta, ws.load("item") or {})})
+    except (OSError, ValueError, sqlite3.Error) as e:
+        log.warning("記下資料日期失敗 item=%s %s", ws.id, type(e).__name__)
 
 
 def _guard_clear(engine) -> bool:

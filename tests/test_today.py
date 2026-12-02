@@ -151,10 +151,46 @@ class TodayTest(TodayBase):
         row = self.build()["items"][0]
         self.assertEqual((row["id"], row["time_known"], row["published_at"]), (item, False, ""))
 
-    def test_items_not_touched_within_the_scan_window_are_not_read(self):
+    def test_old_items_without_a_day_outside_the_scan_window_are_not_read(self):
         item = self.item("high")
         self.sql("UPDATE triage_state SET updated_at=? WHERE item_id=?", ledger.iso(NOW - timedelta(days=today.SCAN_DAYS + 1)), item)
+        self.assertEqual([i["id"] for i in self.build()["items"]], [item])  # 記了日期：依日期找，跟最近有沒有動靜無關
+        self.sql("DELETE FROM item_days WHERE item_id=?", item)  # 還沒記日期的舊資料：只看最近 SCAN_DAYS 天有動靜的
         self.assertEqual(self.build()["items"], [])
+
+    def test_todays_items_are_found_however_busy_other_days_are(self):
+        mine = [self.item("high", hours=h) for h in (1, 2)]
+        for h in (30, 31, 32, 33):  # 昨天的資料最近才有動靜（重新分類、重試）：排在今天的前面
+            self.item("high", hours=h)
+        self.sql("UPDATE triage_state SET updated_at=? WHERE item_id NOT IN (?, ?)", ledger.iso(NOW), *mine)
+        with mock.patch.object(today, "MAX_SCAN", 2):
+            data = self.build()
+        self.assertEqual(sorted(i["id"] for i in data["items"]), sorted(mine))
+        self.assertFalse(data["truncated"])  # 上限只算今天的資料
+
+    def test_import_records_the_day_and_updates_it_when_the_time_is_filled_in(self):
+        from easyread import ingest
+        text = "範例新聞：時間後來才補上。\n\n第二段（範例）。"
+        item = ingest.from_text(self.app, {"text": text, "title": "範例新聞"})["id"]  # 時間不明：用匯入時間
+        days = lambda: {r["item_id"]: r["day"] for r in self.rows("SELECT item_id, day FROM item_days")}  # noqa: E731
+        self.assertEqual(days()[item], ledger.parse_time(self.app.lib.ws(item).load("item")["added"]).astimezone(today.TZ).date().isoformat())
+        ingest.from_text(self.app, {"text": text, "title": "範例新聞", "published_at": ledger.iso(ago(30))})  # 同內容，補上發布時間
+        self.assertEqual(days()[item], "2026-11-11")
+
+    def test_old_items_get_their_day_recorded_when_read(self):
+        today_item, yesterday_item = self.item("high", hours=1), self.item("high", hours=30)
+        self.sql("DELETE FROM item_days")
+        self.assertEqual([i["id"] for i in self.build()["items"]], [today_item])
+        days = {r["item_id"]: r["day"] for r in self.rows("SELECT item_id, day FROM item_days")}
+        self.assertEqual(days, {today_item: "2026-11-12", yesterday_item: "2026-11-11"})
+
+    def test_a_failed_backfill_does_not_break_the_page(self):
+        item = self.item("high", hours=1)
+        self.sql("DELETE FROM item_days")
+        with mock.patch.object(type(self.store), "set_days", side_effect=sqlite3.OperationalError("disk I/O error at C:/secret")),                 self.assertLogs("easyread.today", "WARNING") as logs:
+            data = self.build()
+        self.assertEqual([i["id"] for i in data["items"]], [item])
+        self.assertNotIn("secret", "".join(logs.output))
 
     def test_user_title_override_is_shown(self):
         item = self.item("high")
@@ -195,10 +231,10 @@ class TodayBadDataTest(TodayBase):
         bad, good = self.item("high", hours=1), self.item("high", hours=2)
         real = today._item
 
-        def item(lib, item_id, day):
+        def item(lib, item_id):
             if item_id == bad:
                 raise DataReadError("C:/secret/path/paper.json")
-            return real(lib, item_id, day)
+            return real(lib, item_id)
         with mock.patch.object(today, "_item", side_effect=item), self.assertLogs("easyread.today", "WARNING") as logs:
             data = self.build()
         self.assertEqual([i["id"] for i in data["items"]], [good])
@@ -311,7 +347,7 @@ class TodayLimitTest(TodayBase):
             data = self.build(limit=500)
             self.assertEqual((len(data["items"]), data["limit"], data["more"]), (2, 2, True))
 
-    def test_scan_cap_stops_reading_and_says_so(self):
+    def test_scan_cap_on_todays_items_says_so(self):
         for h in (1, 2, 3):
             self.item("high", hours=h)
         with mock.patch.object(today, "MAX_SCAN", 2):
