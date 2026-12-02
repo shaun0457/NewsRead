@@ -55,6 +55,9 @@ window.PR = window.PR || {};
     emptyEntities: PR.t("新增追蹤對象"), emptyPaste: PR.t("＋ 貼網址"),
     noMatch: PR.t("這個篩選沒有資料。"),
     dayOf: (date) => PR.t("{date}（台北時間）", { date }),
+    sourcesOf: (n) => PR.t("{n} 家媒體", { n }),
+    sourcesTitle: PR.t("同一件事的各家報導"),
+    unknownSource: PR.t("來源不明"), thisOne: PR.t("目前顯示"),
   });
   const esc = (s) => PR.esc(s);
   const label = (map, key) => (own(map, key) ? map[key] : String(key == null ? "" : key));
@@ -119,6 +122,23 @@ window.PR = window.PR || {};
     return h + `</details>`;
   }
 
+  /* 同一件事有好幾家報導（Story，ticket 20）：收合的清單，點開看各家來源 */
+  function sourcesHtml(item, tx) {
+    tx = tx || T();
+    const list = Array.isArray(item.sources) ? item.sources : [];
+    if (list.length < 2) return "";
+    const rows = list.map((src) => {
+      const t = time(src);
+      const when = !t ? "" : src.time_known === false ? tx.importedAt(t) : t;
+      const name = src.publisher ? `<span data-no-i18n>${esc(src.publisher)}</span>` : esc(tx.unknownSource);
+      const mark = src.id === item.id ? ` <span class="muted">${esc(tx.thisOne)}</span>` : "";
+      return `<li><a href="${esc(readerHref(src.id))}"${src.id === item.id ? ' aria-current="true"' : ""}>${name}</a>`
+        + (when ? ` <span class="muted">${esc(when)}</span>` : "") + mark + `</li>`;
+    }).join("");
+    return `<details class="sources" data-id="${esc("src:" + item.id)}"><summary title="${esc(tx.sourcesTitle)}">`
+      + `${esc(tx.sourcesOf(list.length))}</summary><ul>${rows}</ul></details>`;
+  }
+
   function rowHtml(item, tx, index, S) {
     tx = tx || T();
     const t = time(item);
@@ -137,7 +157,7 @@ window.PR = window.PR || {};
     const at = index == null ? "" : ` data-i="${Number(index)}"`;
     return `<article class="story"${at}><div class="aside">${badge(item.importance, tx)}</div>`
       + `<div class="t"><a href="${esc(readerHref(item.id))}" data-no-i18n>${esc(item.title)}</a></div>`
-      + `<div class="meta">${meta}</div>${why}`
+      + `<div class="meta">${meta}</div>${sourcesHtml(item, tx)}${why}`
       + (ents || top ? `<div class="ents">${ents}${top}</div>` : "") + detailHtml(item, tx) + `</article>`;
   }
 
@@ -317,7 +337,7 @@ window.PR = window.PR || {};
     }
   }
 
-  PR.today = { params, toggleLevel, nextLimit, readerHref, errorKind, rowHtml, detailHtml, viewHtml, focusFor,
+  PR.today = { params, toggleLevel, nextLimit, readerHref, errorKind, rowHtml, detailHtml, sourcesHtml, viewHtml, focusFor,
                load, onChange, onClick, state: S, timeoutMs: TIMEOUT_MS, DEFAULT_LEVELS, PAGE, MAX_LIMIT };
 
   document.addEventListener("DOMContentLoaded", () => {

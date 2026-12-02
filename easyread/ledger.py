@@ -53,6 +53,15 @@ CREATE TABLE IF NOT EXISTS item_story (
   story_id TEXT NOT NULL REFERENCES stories(id),
   updated_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS item_story_story ON item_story(story_id);
+-- 找「同一件事」用的標題特徵（stories.py）：只有發布時間已知、來源可辨認的文章才有
+CREATE TABLE IF NOT EXISTS story_keys (
+  item_id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  at REAL NOT NULL,
+  tokens TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS story_keys_at ON story_keys(at);
 CREATE TABLE IF NOT EXISTS ledger (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   id TEXT NOT NULL UNIQUE,
@@ -260,6 +269,51 @@ class Index:
         with self._connect() as db:
             row = db.execute("SELECT story_id FROM item_story WHERE item_id=?", (item_id,)).fetchone()
             return row["story_id"] if row else None
+
+    def join_story(self, item_id: str, story_id: str) -> bool:
+        """把這則移進另一個 Story（不同媒體報導同一件事）。只改 item_story，帳本裡既有判斷引用的 Item 不動。
+        只移「自己一個」的 Story 裡的那則：已經跟別則合在一起的不拆開重組。這則比 Story 原本的第一則早，就改記這則為第一則。
+        回傳有沒有移。"""
+        with self._write() as db:
+            row = db.execute("SELECT story_id FROM item_story WHERE item_id=?", (item_id,)).fetchone()
+            target = db.execute("SELECT first_item_id, first_published_at FROM stories WHERE id=?", (story_id,)).fetchone()
+            if not row or not target or row["story_id"] == story_id:
+                return False
+            mates = db.execute("SELECT COUNT(*) FROM item_story WHERE story_id=?", (row["story_id"],)).fetchone()[0]
+            if mates != 1:
+                return False
+            mine = db.execute("SELECT first_published_at FROM stories WHERE id=?", (row["story_id"],)).fetchone()
+            published = mine["first_published_at"] if mine else ""
+            now = self.now()
+            db.execute("UPDATE item_story SET story_id=?, updated_at=? WHERE item_id=?", (story_id, now, item_id))
+            first = target["first_published_at"]
+            if published and (not first or parse_time(published, "published_at") < parse_time(first, "published_at")):
+                db.execute("UPDATE stories SET first_item_id=?, first_published_at=? WHERE id=?", (item_id, published, story_id))
+            return True
+
+    def stories_of(self, item_ids: list[str]) -> dict[str, str]:
+        """{item_id: story_id}；還沒有 Story 的不列。"""
+        out: dict[str, str] = {}
+        ids = list(dict.fromkeys(item_ids))
+        with self._connect() as db:
+            for i in range(0, len(ids), 400):
+                part = ids[i:i + 400]
+                marks = ",".join("?" * len(part))
+                out.update((r["item_id"], r["story_id"]) for r in
+                           db.execute(f"SELECT item_id, story_id FROM item_story WHERE item_id IN ({marks})", part))
+        return out
+
+    def one_per_story(self, item_ids: list[str]) -> list[str]:
+        """同一個 Story 只計一次（打分用）：依給的順序，每個 Story 只留第一則；還沒有 Story 的各自算一則。"""
+        story = self.stories_of(item_ids)
+        seen: set[str] = set()
+        out = []
+        for item_id in dict.fromkeys(item_ids):
+            key = story.get(item_id, "item:" + item_id)
+            if key not in seen:
+                seen.add(key)
+                out.append(item_id)
+        return out
 
     # ---------- ContextManifest ----------
     def add_manifest(self, *, task: str, prompt_version: str, items: list[dict], decided_at: str | None = None,

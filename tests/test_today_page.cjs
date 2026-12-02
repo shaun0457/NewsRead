@@ -269,3 +269,19 @@ test("pending rows and a banner say why triage waits when only a CLI with tools 
   assert.match(X.rowHtml(waiting), />等待 AI 分類<\/div>/);  // 沒給狀態時照舊
 });
 
+
+test("one event from several sites shows a folded list of its sources (ticket 20)", () => {
+  const item = Object.assign({}, ITEM, { sources: [
+    { id: "w1", publisher: "範例<通訊社>", at: "2026-11-12T01:00:00+00:00", time_known: true, reader_url: "/read/w1" },
+    { id: "abc123", publisher: "", at: "2026-11-12T02:30:00+00:00", time_known: false, reader_url: "/read/abc123" },
+  ] });
+  const html = X.sourcesHtml(item);
+  assert.match(html, /<details class="sources" data-id="src:abc123"><summary[^>]*>2 家媒體<\/summary>/);
+  assert.match(html, /href="\/read\/w1"><span data-no-i18n>範例&lt;通訊社&gt;<\/span><\/a> <span class="muted">09:00<\/span>/);
+  assert.match(html, /href="\/read\/abc123" aria-current="true">來源不明<\/a> <span class="muted">10:30 匯入<\/span> <span class="muted">目前顯示<\/span>/);
+  assert.doesNotMatch(html, /<通訊社>/);
+  assert.match(X.rowHtml(item), /<\/div><details class="sources"/);
+  assert.equal(X.sourcesHtml(Object.assign({}, ITEM, { sources: [{ id: "abc123", publisher: "x", at: "" }] })), "");
+  assert.equal(X.sourcesHtml(ITEM), "");
+  assert.doesNotMatch(X.rowHtml(ITEM), /class="sources"/);
+});

@@ -19,7 +19,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
-from . import config, fetch, langs, ledger, textitem
+from . import config, fetch, langs, ledger, stories, textitem
 from .i18n import tr
 from .log import log
 from .store import dir_lock, read_json, write_json_atomic
@@ -689,6 +689,7 @@ def _store(app, text: str, *, title: str, url: str | None, meta: dict, time: dic
     index.ensure_story(ws.id, stored)
     if stored:
         index.fill_story_time(ws.id, stored)  # 原本不明、這次補上的
+    stories.record(index, ws.id, (ws.load("paper") or {}).get("meta") or {})  # 別家報導過同一件事就合併成一個 Story
     from . import triage
     if status in ("created", "updated"):  # 新的或換了內容：排進 AI 分類（ticket 14）
         content = ((ws.load("paper") or {}).get("meta") or {}).get("content_sha256")

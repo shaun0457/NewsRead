@@ -40,3 +40,14 @@ h2.section-title { font-size: 13px; }
 .judges .jm { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 3px; }
 .judges .jr { color: var(--ink-2); margin-top: 3px; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .t-layout { grid-template-columns: minmax(0, 1fr); } .filters { position: static; display: flex; flex-wrap: wrap; } }
+/* 同一件事的各家報導（ticket 20）：收合的 chip，點開是來源清單 */
+.story .sources { grid-column: 2; font-size: 12.5px; color: var(--ink-3); }
+.story .sources > summary { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
+.story .sources > summary:hover { color: var(--ink); }
+.story .sources > summary::after { content: ""; width: .4em; height: .4em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+.story .sources[open] > summary::after { transform: translateY(1px) rotate(-135deg); }
+.story .sources ul { list-style: none; margin: 6px 0 2px; padding: 0 0 0 10px; border-left: 2px solid var(--rule-2); display: grid; gap: 4px; }
+.story .sources li { overflow-wrap: anywhere; }
+.story .sources a { color: var(--ink-2); }
+.story .sources a[aria-current] { color: var(--ink); font-weight: 600; }
+@media (pointer: coarse) { .story .sources > summary { min-height: 44px; } .story .sources li { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; } }

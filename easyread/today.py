@@ -225,6 +225,21 @@ def _claims(s, ids: set[str]) -> dict[str, str]:
     return out
 
 
+def _stories(s, found: list[dict]) -> list[dict]:
+    """同一個 Story（不同媒體報導同一件事）的合成一則：顯示重要度最高的那則（同級取早的），
+    追蹤對象取各則的聯集，members 是各家報導（依時間）。還沒有 Story 的各自一則。"""
+    story = s.index.stories_of([i["id"] for i in found])
+    groups: dict[str, list[dict]] = {}
+    for item in found:
+        groups.setdefault(story.get(item["id"], "item:" + item["id"]), []).append(item)
+    out = []
+    for members in groups.values():
+        members.sort(key=lambda i: (i["at"], i["id"]))
+        shown = min(members, key=lambda i: (_RANK[i["importance"]], i["at"], i["id"]))
+        out.append(shown | {"linked": set().union(*(m["linked"] for m in members)), "members": members})
+    return out
+
+
 def _top(result: dict) -> dict | None:
     """最高那一級的判斷（同 _pool）：重要度標籤和列表上的理由都用它，兩者不會對不上。"""
     best = None
@@ -255,6 +270,8 @@ def build(app, query: dict, engine=None) -> dict:
         item["top"] = _top(result) if result else None
         item["importance"] = item["top"]["importance"] if item["top"] else "none"
         item["linked"] = _linked(result) if result else set()
+    pending = sum(1 for i in found if i["state"] == "pending")  # 待分類算則數（排隊的是每一則），其他都算 Story
+    found = _stories(s, found)
 
     # 篩選的數量：重要度的數量看已選的追蹤對象，追蹤對象的數量看已選的重要度
     counts = {level: 0 for level in LEVELS}
@@ -283,6 +300,8 @@ def build(app, query: dict, engine=None) -> dict:
         row = {k: item[k] for k in ("id", "title", "publisher", "published_at", "time_known", "url", "preview_only", "state", "importance")}
         row["at"] = ledger.iso(item["at"])
         row["reader_url"] = f"/read/{item['id']}"
+        row["sources"] = [{"id": m["id"], "publisher": m["publisher"], "at": ledger.iso(m["at"]), "time_known": m["time_known"],
+                           "reader_url": f"/read/{m['id']}"} for m in item["members"]]
         row.update(stale=False, top=None, entities=[], theses=[], retrospective=False)
         if result:
             row["stale"] = result.get("_state_hash") not in (None, result.get("_hash"))
@@ -295,7 +314,6 @@ def build(app, query: dict, engine=None) -> dict:
                              for t in result["theses"]]
         items.append(row)
     # 待分類的數量不看篩選；有待分類的才去問分類為什麼停著（要讀 AI 設定和偵測結果）
-    pending = sum(1 for i in found if i["state"] == "pending")
     block = _triage_block(app, engine) if pending else None
     # 讀取都做完了才寫揭露紀錄（一個交易），寫完直接回傳：寫失敗就整個請求失敗，不會留下「記了但沒顯示」的紀錄
     s.index.record_exposures([i["id"] for i in shown if i["result"]], "today")
