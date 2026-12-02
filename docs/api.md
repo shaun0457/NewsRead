@@ -233,7 +233,7 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
 
 ## 4.68 新聞 RSS (`/api/feeds`)
 
-使用者維護的 RSS / Atom 清單（`easyread/feeds.py`，ticket 19）。背景排程每 15 分鐘抓一輪，關機或休眠錯過的時段開機後補一次（排程器的規則）；新文章走 4.65 的匯入（之後照常自動翻譯、排進 AI 分類，額度保護也照常）。
+使用者維護的 RSS / Atom 清單（`easyread/feeds.py`，ticket 19）。背景排程每 15 分鐘抓一輪，關機或休眠錯過的時段開機後補一次（排程器的規則）；新文章走 4.65 的匯入（之後照常自動翻譯、排進 AI 分類，額度保護也照常）。設定頁（`/settings#rss`，`js/settings/feeds.js`）用這組 API：列出來源和狀態、新增（加好之後馬上抓第一輪）、移除（按兩下確認）、立即抓取。
 
 - `GET /api/feeds`：`{feeds, interval, max}`。`feeds` 每個 `{id, url, title, added_at, last_attempt, last_success, failures, error, error_message, next_at}`：`failures` 是連續失敗次數（成功就歸零），`error` 只是類別（4.65 的抓取錯誤類別，或 `bad_feed`），`error_message` 是對應的固定訊息，`next_at` 是下一輪大約的時間。
 - `POST /api/feeds {url}`：先抓一次確認是 RSS 2.0、RSS 1.0（RDF）或 Atom，成功才加進清單，回 `{feed, entries}`（`entries` = 這次看到幾則）。只貼網域和路徑時補 `https://`。錯誤回 `{error, kind, field}`：網址不對 400（`bad_input`）、不是 feed 400（`bad_feed`，含有 DOCTYPE / ENTITY 宣告的 XML 也算）、抓不到 400（抓取錯誤類別）、已經在清單裡 409（`exists`）、清單滿了 400（`too_many`，最多 200 個）。

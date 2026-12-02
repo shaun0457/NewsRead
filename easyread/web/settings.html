@@ -20,8 +20,13 @@
 <main class="page">
   <div class="page-head"><h1>設定</h1></div>
   <div class="layout">
-    <nav class="toc" aria-label="設定分類"><a href="#models">AI 模型</a><a href="#run">背景執行</a></nav>
+    <nav class="toc" aria-label="設定分類"><a href="#rss">RSS 來源</a><a href="#models">AI 模型</a><a href="#run">背景執行</a></nav>
     <div>
+      <section class="card sec" id="rss">
+        <h2 id="rss-title">RSS 來源</h2>
+        <p class="muted">每 15 分鐘抓一次新文章，自動匯入文獻庫、翻譯和分類。每個網站有每小時抓取上限，避免被封鎖。</p>
+        <div id="rss-view"></div>
+      </section>
       <section class="card sec" id="models">
         <h2>AI 模型</h2>
         <p class="muted">打開就自動找這台電腦上已登入的 AI 訂閱；也可以自己填 API key。沒有任何 AI 時，閱讀、筆記、帳本照常能用，只是不會分類、翻譯、起草。</p>
@@ -44,5 +49,6 @@
 <script src="/web/js/common/theme.js"></script>
 <script src="/web/js/settings/app.js"></script>
 <script src="/web/js/settings/run.js"></script>
+<script src="/web/js/settings/feeds.js"></script>
 </body>
 </html>

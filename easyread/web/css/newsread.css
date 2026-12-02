@@ -162,3 +162,29 @@ td .sub.num { font-size: 12px; }
   .page { padding: 14px 14px 50px; }
   .nav { display: none; }
 }
+
+/* 設定頁「RSS 來源」（ticket 19，Mockup A）：寬的時候是表格，窄的時候每個來源一張卡片 */
+.visually-hidden { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; white-space: nowrap; }
+.feeds-wrap { overflow-x: auto; max-inline-size: 100%; container-type: inline-size; margin-block-end: 14px; }
+.feeds-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+table.tbl.feeds tbody th { font-weight: 500; font-size: 14px; color: var(--ink); white-space: normal; text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; min-width: 0; }
+table.tbl.feeds .name { overflow-wrap: anywhere; }
+table.tbl.feeds .sub { display: block; font-size: 12.5px; color: var(--ink-3); font-weight: 400; margin-top: 2px; overflow-wrap: anywhere; }
+table.tbl.feeds td.acts { white-space: nowrap; text-align: right; }
+table.tbl.feeds td.acts .btn + .btn { margin-inline-start: 4px; }
+.feed-add label { display: block; font-size: 13px; color: var(--ink-2); margin-block-end: 4px; }
+.feed-add .row { flex-wrap: nowrap; }
+.feed-add .input { flex: 1; min-width: 0; font-size: max(1rem, 1em); }
+.feed-add .hint { margin: 6px 0 0; }
+#rss-view .hint.bad { color: var(--danger); }
+.feed-add .hint.bad:empty { display: none; }
+.feed-add .input[aria-invalid="true"] { border-color: var(--danger); }
+@container (width < 560px) {
+  table.tbl.feeds, table.tbl.feeds tbody, table.tbl.feeds tr, table.tbl.feeds th, table.tbl.feeds td { display: block; }
+  table.tbl.feeds thead { display: none; }
+  table.tbl.feeds tr { border: 1px solid var(--rule); border-radius: 10px; padding: 4px 0; margin-block-end: 10px; }
+  table.tbl.feeds tbody th, table.tbl.feeds td { border-bottom: 0; padding: 4px 12px; }
+  table.tbl.feeds td[data-label]::before { content: attr(data-label); display: block; color: var(--ink-3); font-size: 12px; }
+  table.tbl.feeds td.acts { text-align: left; padding-block: 6px 8px; }
+}
+@media (pointer: coarse) { table.tbl.feeds td.acts .btn, .feed-add .btn, .feed-add .input { min-height: 44px; } }
