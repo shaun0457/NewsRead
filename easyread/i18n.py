@@ -108,7 +108,31 @@ def _tw_overrides() -> dict:
 
 
 def _tw_text(text: str) -> str:
-    return _tw_overrides().get(text, _tw_converter().convert(text))
+    return _tw_overrides().get(text) or tw_convert(text)
+
+
+# 已經寫成繁體的這些詞，s2twp 會換成別的詞（對象 → 物件、類型 → 型別、項目 → 專案、代碼 → 程式碼）。
+# 原文裡是繁體寫法才保留；簡體寫法（对象、项目）照樣轉成台灣用語。
+_TW_KEEP = ("對象", "類型", "項目", "數據", "登錄", "代碼", "消息", "腳本", "臺")  # i18n-ok 詞，不是畫面文字
+
+
+def tw_convert(text: str) -> str:
+    """簡體轉台灣繁體（s2twp：字和用詞，例如软件 → 軟體），已經是繁體的文字不被改詞。
+    _TW_KEEP 裡的繁體詞原樣保留；OpenCC 把「台」一律轉成「臺」，台灣新聞和公司名稱（台積電、台北）多用「台」，所以轉回來，
+    原文本來就寫「臺」的（國立臺灣大學）照舊。每個字換成等長的私用區字再換回來，長度不變。沒裝 OpenCC 時原樣回傳。"""
+    converter = _tw_converter()
+    if not converter or not isinstance(text, str):
+        return text
+    kept = []
+    for i, term in enumerate(_TW_KEEP):
+        if term in text:
+            mark = "".join(chr(0xE000 + 8 * i + j) for j in range(len(term)))
+            text = text.replace(term, mark)
+            kept.append((mark, term))
+    text = converter.convert(text).replace("臺", "台")  # i18n-ok 字，不是畫面文字
+    for mark, term in kept:
+        text = text.replace(mark, term)
+    return text
 
 
 def _tw_converter():

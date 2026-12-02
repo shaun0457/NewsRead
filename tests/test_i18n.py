@@ -60,6 +60,33 @@ class I18nTest(unittest.TestCase):
         with mock.patch.object(i18n, "lang", lambda: "zh-TW"):
             self.assertEqual(i18n.tr("设置、软件和文件夹"), "設定、軟體和資料夾")
 
+    def test_traditional_text_keeps_its_words(self):
+        # s2twp 會把已經是繁體的「對象、類型、項目、代碼」換成「物件、型別、專案、程式碼」，「台」換成「臺」
+        if not i18n._tw_converter():
+            self.skipTest("OpenCC not installed")
+        for text in ("← 追蹤對象", "來源類型未提供", "拖曳各項目可調整匯出順序。", "只記錯誤代碼和固定說明",
+                     "數據指標", "Crossref 登錄標題", "消息先動", "瀏覽器限制腳本", "{date}（台北時間）", "用繁體中文（臺灣用語）"):
+            with self.subTest(text=text):
+                self.assertEqual(i18n.tw_convert(text), text)
+                self.assertEqual(i18n._tw_text(text), text)
+
+    def test_simplified_text_still_gets_taiwan_words(self):
+        if not i18n._tw_converter():
+            self.skipTest("OpenCC not installed")
+        self.assertEqual(i18n.tw_convert("台积电的软件项目对象"), "台積電的軟體專案物件")  # 簡體寫法照樣轉，「台」不變「臺」
+        self.assertEqual(i18n.tw_convert("台风来了"), "颱風來了")
+        self.assertEqual(i18n.tw_convert("国立臺灣大学"), "國立臺灣大學")  # 原文本來的「臺」不動
+        self.assertEqual(len(i18n.tw_convert("对象對象类型")), len("对象對象类型"))
+
+    def test_translation_normalize_keeps_taiwan_tai(self):
+        from easyread import traditional
+        if not i18n._tw_converter():
+            self.skipTest("OpenCC not installed")
+        data = {"blocks": [{"id": "p1", "zh": "台積電的先進封裝項目，數據來自法說會。", "sents": [[0, 9]]}]}
+        traditional.normalize(data)
+        self.assertEqual(data["blocks"][0]["zh"], "台積電的先進封裝項目，數據來自法說會。")
+        self.assertEqual(data["blocks"][0]["sents"], [[0, 9]])
+
     def test_first_run_choice_defaults_to_traditional_chinese(self):
         from easyread import prefs
         env = {k: v for k, v in os.environ.items() if k != "EASYREAD_LANG"}

@@ -201,6 +201,7 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
 - 成功回 200：`{status, id, title, publisher, published_at, time_source, published_raw, fetched_at, url, paragraphs, chars, preview_only, same_language, hant_converted, added, translate}`。`status` 是 `created` / `updated` / `unchanged` / `exists`；`time_source` 是 `metadata`（頁面標的時間）、`user`（手動填的）或 `unknown`（時間不明，`published_at` 是空字串，`published_raw` 是頁面上沒有時區的原文）。
 - 失敗回 `{error, kind}`，`error` 是固定的一句話，不帶上游原文或使用者輸入：輸入不對 400（`bad_input`、`invalid_url`）、這篇正在翻譯 409（`busy`）、抽不到正文 422（`no_text`）、body 超過 2 MB 413（`too_large`）、其他沒預期的錯誤 500（`internal`，例外原文不回、log 只記類型）、抓取失敗 502（`timeout`、`blocked`、`paywall`、`not_found`、`unsupported`、`too_large`、`over_limit`、`network`、`upstream`、`redirect`）。
 - 每則資料自成一個 Story；時間不明的 Story 不記發布時間（不拿抓取時間代替），不納入事件驗證。原文是中文的不送翻譯（譯文語言是台灣繁體、原文是簡體時，用 OpenCC 的 s2twp 轉成繁體放譯文欄，轉出來的「臺」換回「台」（原文本來寫「臺」的不動），不叫 AI，原文保留，`hant_converted` 是 true；原文已經是繁體就照放，閱讀頁打開時也不再轉）；其他照「導入後自動翻譯」設定排進翻譯。頁面段落太多或太長時截到一則資料收得下的量（2000 段、40 萬字），`meta.truncated` 記為 true。
+- 台灣繁體的轉換（介面文字、AI 譯文、簡體原文）都走 `i18n.tw_convert`：s2twp 轉字和用詞，但已經寫成繁體的「對象、類型、項目、數據、登錄、代碼、消息、腳本」不換詞，轉出來的「臺」換回「台」，原文本來寫「臺」的不動（ticket 124）。
 - `created`、`updated` 的資料同時排進 AI 分類（4.66）。
 
 ## 4.66 AI 分類 (`/api/triage/*`)
