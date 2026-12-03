@@ -475,7 +475,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, location)
         if path == "/api/library":
             cfg = config.load()
-            return self._json(200, {"items": lib.list(), "token": app.token, "jobs": app.jobs.small_status(),
+            items = lib.list()
+            ai_topics = triage.topics(app)  # 自動分類：每則最新一次 AI 分類的主題（ticket 176）
+            for it in items:
+                it["topic_ai"] = ai_topics.get(it["id"], "")
+            return self._json(200, {"items": items, "token": app.token, "jobs": app.jobs.small_status(),
                                     "research_statuses": planning_store.statuses(lib.root),
                                     "library_status": app.location.status, "other_device": app.location.marker.other_device(),
                                     "engine": cfg.get("engine"), "engine_label": cli_models.engine_label(cfg),
@@ -802,6 +806,8 @@ class Handler(BaseHTTPRequestHandler):
                 res["versions"] = ws.versions()
                 return self._json(200, res)
             if action == "item":
+                if "topic" in body and body["topic"] not in ("", *triage.TOPICS):  # 使用者改的主題；"" = 交回 AI 判斷
+                    raise ValueError(tr("沒有這個主題"))
                 return self._json(200, ws.patch_item(body))
             if action == "translate":
                 return self._json(200, translate_api.enqueue(app.jobs, ws, body))

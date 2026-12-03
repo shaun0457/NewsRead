@@ -15,7 +15,7 @@ PaperRead 的核心資料結構以檔案與標準 SQLite 為核心，兼顧單�
 | `reader.json` | 使用者寫入 | 讀者劃線、邊注、智慧標註、手寫筆跡（Ink）、文字方塊（`stickers`；舊資料的圖片貼紙保留但不顯示）、全文心得與閱讀進度 |
 | `report.json` | 引擎寫入 | 論文深度技術剖析（五維技術審查報告） |
 | `layout.json` | 系統生成 | PDF 字元座標與區塊歸一化邊界框（Bounding Box），供原頁燈箱高亮 |
-| `item.json` | 系統/使用者 | 閱讀狀態、星標、自定義分類標籤與中繼資料覆蓋 |
+| `item.json` | 系統/使用者 | 閱讀狀態、星標、自定義分類標籤、使用者放的主題（`topic`，空的 = 照 AI 分類）與中繼資料覆蓋 |
 | `chat.json` | 系統寫入 | 「問 AI」的多分頁對話記錄、圖片附件與錨定上下文。文章的回答另外存 `answer`（拆好的三段，格式見 api.md 4.55）、`prompt_version`、`manifest`（ContextManifest ID），逐句標記存在 `ratings`：`{"段序.點序": {"verdict": "correct" \| "wrong" \| "fabricated", "at"}}` |
 | `job.json` | 系統排程 | 背景翻譯任務狀態（進度、失敗頁面、重試佇列） |
 | `source.pdf` | 唯讀原檔 | 使用者匯入的原始 PDF 檔案 |
@@ -267,7 +267,7 @@ Vault Root/
 - **`triage_state`**（ticket 14）：每則資料目前的 AI 分類狀態（可以改）：`item_id`、`content_hash`（排進來時的內容）、`state`（`pending` / `done` / `failed`）、`attempts`、`next_at`、`error`（只存代碼）、`result_id`、`updated_at`。額度保護暫停時（ticket 68）資料留在 `pending`、不算次數，`updated_at` 是排進來的時間，補做時依它排序。
 - **`ai_guard_events`**（ticket 68）：額度保護和 API 上限的事件，欄位見第 10 節最後。
 - **`triage_results`**：分類結果，只能新增。`id`（`TR-` 開頭）、`item_id`、`content_hash`、`who`、`created_at`、`body`（JSON，欄位見 api.md 4.66）、`context_manifest`。同一個交易裡也寫 AI 連結、證據和帳本的 `judgment` 紀錄。
-- **帳本的 `judgment`（AI 分類寫的）**：`who = ai:<model>@triage-v1@<引擎>/<模型>`，payload `{item, story, target: {type: thesis | entity, id}, thesis_version?, relation, signal, importance, importance_signal, noise_kind, confidence, reason, blind: null, retrospective, time_unknown, engine, model, prompt_version, content_hash, baseline: [{entity, benchmark, industry_index, basket_version}]}`。`signal` 由 `relation` 推出（加強、削弱、偏多、偏空、中性）；`importance_signal` = 重要度高或中。`retrospective` = 發布後超過 2 個交易日才判斷（交易日先用週一到週五、台北時間算，國定假日也算進去）；時間不明的資料 `time_unknown = true`、不標事後補判。`baseline.basket_version` 在題材籃子（ticket 32）之前都是 `null`。ContextManifest 在 AI 回答之後才記，判斷時間是送出前的時間。
+- **帳本的 `judgment`（AI 分類寫的）**：`who = ai:<model>@triage-v<版本>@<引擎>/<模型>`（`triage-v2` 起結果多了主題 `topic`），payload `{item, story, target: {type: thesis | entity, id}, thesis_version?, relation, signal, importance, importance_signal, noise_kind, confidence, reason, blind: null, retrospective, time_unknown, engine, model, prompt_version, content_hash, baseline: [{entity, benchmark, industry_index, basket_version}]}`。`signal` 由 `relation` 推出（加強、削弱、偏多、偏空、中性）；`importance_signal` = 重要度高或中。`retrospective` = 發布後超過 2 個交易日才判斷（交易日先用週一到週五、台北時間算，國定假日也算進去）；時間不明的資料 `time_unknown = true`、不標事後補判。`baseline.basket_version` 在題材籃子（ticket 32）之前都是 `null`。ContextManifest 在 AI 回答之後才記，判斷時間是送出前的時間。
 - **`mentions`**：資料和追蹤對象的連結，`(item_id, entity_id)` 唯一；`source` 是 `ai` 或 `manual`。`removed=1` 是手動移除留下的紀錄，AI 不能再連回去，也不能蓋掉手動的連結。`created_at` 是連上的時間（移除後再連回來才重設），`updated_at` 是最後一次改動。一個追蹤對象最多 5000 筆。
 
 ## 10. AI 引擎設定 (`ai.json`)

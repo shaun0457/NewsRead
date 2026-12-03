@@ -1,6 +1,7 @@
 """Ticket 14：AI 分類寫進帳本。用假的 AI adapter（不呼叫真的 CLI），資料都是虛構的範例。"""
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import tempfile
@@ -478,7 +479,52 @@ class TriageTest(Base):
             self.assertEqual(triage.run_pending(self.app)["done"], 0)
 
     def test_rules_are_pinned(self):
-        self.assertEqual(triage.RULES_SHA256, "f1606adeb2572ca00e8a6e0656c77ba40cafe71b6d34ad1af47e9db327a9ea4a")  # 改了 RULES 要換 PROMPT_VERSION
+        self.assertEqual(triage.RULES_SHA256, "70b0dc915259d6a0c1abc2704bbb24bfb63ef66f5784f5b215bd5e232785822c")  # 改了 RULES 要換 PROMPT_VERSION
+        self.assertEqual(triage.PROMPT_VERSION, "triage-v2")
+
+    # ---------- 主題（自動分類，ticket 176） ----------
+    def test_topic_is_stored_and_listed_per_item(self):
+        item = self.add(self.recent())
+        self.triage_round(self.answer(topic="policy"))
+        self.assertIn('"topic"', self.adapter.prompts[0][0])
+        result = self.store.view(item)["result"]
+        self.assertEqual((result["topic"], result["dropped"]["topic"]), ("policy", 0))
+        self.assertEqual(triage.topics(self.app), {item: "policy"})
+
+    def test_topic_is_repaired_by_the_program(self):
+        for raw, want in ((" Markets ", "markets"), ("市場行情", "markets"), ("其他", "other")):
+            self.assertEqual(triage.parse(json.dumps({"topic": raw}), [], {}, {})["topic"], want, raw)
+
+    def test_a_bad_topic_leaves_the_item_unfiled_and_keeps_the_rest(self):
+        for raw in (None, "sports", 3, ["company"], "x" * 500):
+            parsed = triage.parse(json.dumps({"topic": raw} if raw is not None else {}), [], {}, {})
+            self.assertEqual((parsed["topic"], parsed["dropped"]["topic"]), (None, 1), repr(raw)[:40])
+        item = self.add(self.recent())
+        self.triage_round(self.answer(topic="sports"))
+        result = self.store.view(item)["result"]
+        self.assertIsNone(result["topic"])
+        self.assertEqual(result["dropped"]["topic"], 1)
+        self.assertEqual([e["id"] for e in result["entities"]], [self.company])  # 主題錯了，其他照用
+        self.assertEqual(len(self.adapter.prompts), 1)  # 不重問
+        self.assertEqual(triage.topics(self.app), {})  # 未分類
+
+    def test_topics_use_the_latest_result(self):
+        item = self.add(self.recent())
+        self.triage_round(self.answer(topic="company"))
+        with self.index.write() as db:  # 內容換了，重新分類（結果只能新增）
+            db.execute("UPDATE triage_state SET state='pending' WHERE item_id=?", (item,))
+        self.triage_round(self.answer(topic="industry"))
+        self.assertEqual(len(self.rows("SELECT seq FROM triage_results WHERE item_id=?", item)), 2)
+        self.assertEqual(triage.topics(self.app), {item: "industry"})
+
+    def test_topics_without_a_database_are_empty(self):
+        app = types.SimpleNamespace(ledger_path=Path(self.tmp.name) / "none" / "newsread.sqlite3")
+        self.assertEqual(triage.topics(app), {})
+        self.assertFalse(app.ledger_path.exists())
+
+    def test_topics_survive_a_database_error(self):
+        with mock.patch.object(self.index, "read", side_effect=sqlite3.OperationalError("locked")):
+            self.assertEqual(triage.topics(self.app), {})
 
     def test_results_are_append_only(self):
         self.add(self.recent())
@@ -512,6 +558,33 @@ class TriageApiTest(ApiTestCase):
         b.triage_round(b.answer())
         status, data = self.post(f"/api/triage/{item}/retry")
         self.assertEqual(status, 400)
+
+
+class TopicApiTest(ApiTestCase):
+    """資料庫清單的自動分類：topic_ai 是 AI 給的，topic 是使用者自己放的（ticket 176）。"""
+
+    def make_app(self):
+        self.base_case = Base("setUp")
+        self.base_case.setUp()
+        self.addCleanup(self.base_case.doCleanups)
+        marker = types.SimpleNamespace(other_device=lambda: None)
+        return {"lib": self.base_case.app.lib, "ledger_path": self.base_case.app.ledger_path,
+                "jobs": types.SimpleNamespace(small_status=lambda: {}),
+                "location": types.SimpleNamespace(status="idle", marker=marker, request=lambda *a: contextlib.nullcontext())}
+
+    def test_library_lists_ai_topic_and_user_topic(self):
+        b = self.base_case
+        item = b.add(datetime.now(timezone.utc) - timedelta(hours=1))
+        b.triage_round(b.answer(topic="macro"))
+        row = lambda: next(i for i in self.get("/api/library")[1]["items"] if i["id"] == item)  # noqa: E731
+        self.assertEqual((row()["topic_ai"], row()["topic"]), ("macro", ""))
+        self.assertEqual(self.post(f"/api/p/{item}/item", {"topic": "deals"})[0], 200)
+        self.assertEqual((row()["topic_ai"], row()["topic"]), ("macro", "deals"))
+        self.assertEqual(self.post(f"/api/p/{item}/item", {"topic": "sports"})[0], 400)
+        self.assertEqual(self.post(f"/api/p/{item}/item", {"topic": None})[0], 400)
+        self.assertEqual(row()["topic"], "deals")
+        self.assertEqual(self.post(f"/api/p/{item}/item", {"topic": ""})[0], 200)  # 交回 AI 判斷
+        self.assertEqual(row()["topic"], "")
 
 
 if __name__ == "__main__":

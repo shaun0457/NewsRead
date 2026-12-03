@@ -34,7 +34,7 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
 | 方法 | 路徑 | 請求頭 / 參數 | 用途 |
 |---|---|---|---|
 | GET | `/api/version` | 無 | 返回 `{"api": 1, "version": "1.5.2"}` |
-| GET | `/api/library` | 無 | 取得文獻庫清單（每篇的標題、作者、狀態、進度等）與寫入所需的 `token` |
+| GET | `/api/library` | 無 | 取得文獻庫清單（每篇的標題、作者、狀態、進度等）與寫入所需的 `token`；每篇另有 `topic`（使用者放的主題）和 `topic_ai`（AI 分類的主題），見 4.66 |
 | POST | `/api/import` | `X-Token`，URL 帶 `?name=<檔名>&translate=0\|1` | 上傳 PDF 二進位資料匯入文獻庫，返回 `{"id", "new", "queued"}` |
 | GET | `/api/p/{id}/part/{name}` | `{name}` 為 `paper`、`reader`、`discussion`、`layout`、`job` | 讀取指定論文的分部 JSON 資料與版本雜湊 |
 | GET | `/read/{id}` | 可帶 `#<block_id>` 錨點 | 開啟雙語閱讀介面並定位至指定段落 |
@@ -213,7 +213,9 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
   - `{id, who, created_at, context_manifest, stale, importance, entities, theses, points, dropped, retrospective, time_unknown, linked, evidence, judgments}`。`importance` 是對各論點 / 追蹤對象最高的一級；`stale` = 結果之後內容又換了。
   - `entities` 每個 `{id, name, relation: bull | bear | neutral | noise, importance: high | mid | low | noise, noise_kind, confidence, reason}`；`theses` 每個 `{id, version, theme_id, relation: strengthens | weakens | related_no_change, grade, importance, noise_kind, confidence, reason}`。重要度和雜訊類別都是相對於那一個；`noise_kind` 只在重要度是 `noise` 時有值（`priced_in`、`rehash`、`no_new_info`、`unreliable`、`unrelated`、`short_term`）。
   - `points` 每個 `{text, cites: [{n, id, quote}], inferred}`：引述對不上原文的重點不列（算進 `dropped.points`）；`inferred: true` 是沒附出處的，畫面要標「AI 推論」。
+  - `topic`（`triage-v2` 起，ticket 176）：這則資料的主題，`markets`、`company`、`industry`、`policy`、`macro`、`deals`、`personal`、`other` 其中一個。程式先修（去空白、轉小寫、中文名稱換成代號），還是不對就是 `null`、`dropped.topic = 1`，其他欄位照用，不重問。舊版的結果沒有這個欄位。
   - 結果就是 AI 對這則資料的看法：畫面顯示之前要先寫揭露紀錄，之後的判斷才不會被當成盲判。
+- **主題（自動分類，ticket 176）**：`GET /api/library` 每則的 `topic_ai` 是最新一次分類結果的 `topic`（沒有就是空字串），`topic` 是使用者自己放的（空字串 = 照 AI）。畫面用 `topic` 優先、沒有再用 `topic_ai`，兩個都沒有算「未分類」。`POST /api/p/{id}/item {topic}` 改使用者的主題，只收上面的代號或空字串，其他回 400。主題只是內容的類別，沒有方向、重要度、跟論點的關係，所以顯示主題不寫揭露紀錄（同規格「補判前的整理」）。資料庫讀不出來時 `topic_ai` 全是空字串，清單照常回傳。
 - `POST /api/triage/{資料 id}/retry`：重試失敗（或還在等）的分類，次數歸零、馬上排；已經完成的回 400。要帶 `X-Token`，body 最多 1 KB（內容不用）。
 - 分類的 prompt 裡是外部內容，所以引擎不能有任何工具：只用 Claude Code（以 `--tools ""` 呼叫；設定裡的額外參數 `claude.extra_args` 只帶允許清單內的：`--fallback-model <模型>`，和寫成 JSON、只有 `env` 一個鍵、`env` 裡只有 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` / `ALL_PROXY` / `NODE_EXTRA_CA_CERTS` / `ANTHROPIC_BASE_URL` 的 `--settings`；其他的（會加工具、hooks、MCP、讀檔權限的，`--settings` 檔案路徑，不認得的）都不帶，log 只記參數名，設定頁 Claude Code 卡片列出不帶哪些（`GET /api/engines` 的 `found.claude.no_tools_skipped`）（#103）；版本太舊不認這個參數就失敗，不退回有工具的呼叫）、API key（Anthropic、OpenAI 相容服務）或 Ollama。Codex CLI 和 Antigravity CLI 關不掉工具，分類一律跳過它們；只剩它們時算沒有 AI（`/api/ai` 的 `triage` 是 `no_ai`、`reason: no_tools`）。
 - 沒有 AI、key 失效又沒有備用、服務在關：留在待分類，不算次數，這一輪停下。其他錯誤最多自動試 3 次，間隔 5、10 分鐘，之後標成 `failed`；一則失敗不影響同一輪的下一則，只有限流（`RATE_LIMITED`）算一次失敗之後這一輪就停下。沒預期的內部錯誤記成 `INTERNAL`，同樣算一次。找不到資料、不是文章的直接標 `failed`（`NOT_ARTICLE`）。

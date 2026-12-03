@@ -72,6 +72,7 @@ class Library:
             "meta_override": item.get("meta_override") or {},
             "tags": item.get("tags", []), "status": item.get("status", "unread"), "starred": bool(item.get("starred")),
             "archived": bool(item.get("archived")),
+            "topic": item.get("topic") or "",  # 使用者自己放的主題；空的 = 照 AI 分類（topic_ai，/api/library 補上）
             "interested": bool(item.get("interested")), "reading_plan": item.get("reading_plan") or {},
             "paper_ref": item.get("paper_ref", ""),
             "manual_order": item.get("manual_order", 0), "openalex_id": meta.get("openalex_id", ""),

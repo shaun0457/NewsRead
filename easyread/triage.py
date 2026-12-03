@@ -33,7 +33,7 @@ from .entities import EntityError, NotFound
 from .i18n import tr
 from .log import log
 
-PROMPT_VERSION = "triage-v1"
+PROMPT_VERSION = "triage-v2"  # v2：加了主題 topic（ticket 176）
 TASK = "triage"
 SOURCE = "triage"
 IMPORTANCE = ("high", "mid", "low", "noise")
@@ -43,6 +43,11 @@ ENTITY_RELATIONS = ("bull", "bear", "neutral", "noise")
 THESIS_RELATIONS = narratives.RELATIONS  # strengthens / weakens / related_no_change
 SIGNAL_RELATIONS = ("strengthens", "weakens", "bull", "bear", "neutral")
 CONFIDENCE = ("low", "mid", "high")
+# 主題（資料庫側欄的「自動分類」，ticket 176）：每則一個。只是內容的類別，沒有方向、重要度、跟論點的關係，
+# 所以顯示主題不算揭露 AI 的看法（同規格「補判前的整理」的規則）
+TOPICS = ("markets", "company", "industry", "policy", "macro", "deals", "personal", "other")
+TOPIC_LABELS = {"市場行情": "markets", "公司與財報": "company", "產業與科技": "industry", "政策與政治": "policy",  # i18n-ok
+                "總經與利率": "macro", "併購與資金": "deals", "理財與生活": "personal", "其他": "other"}  # i18n-ok
 STATES = ("pending", "done", "failed")
 PAUSE_CODES = ("NO_AI", "PAUSED", "CANCELLED", "QUOTA_PAUSED", "API_CAP", "BACKGROUND_NO_API")  # 這些不算失敗：留在待分類，之後再做
 STOP_ROUND_CODES = ("RATE_LIMITED",)  # 算一次失敗，但這一輪停下：不是這則的問題，換下一則也一樣會失敗
@@ -132,8 +137,14 @@ RULES = ("你是新聞分類助手。讀下面這一則資料，判斷它跟使�
          "points 是這則資料的重點，最多 10 點。每一點附出處 cites：段號 p 和從那一段逐字複製的一小段原文 quote；"  # i18n-ok
          "找不到可以引的原文就讓 cites 是空的，不要編造引述。\n"  # i18n-ok
          "ref 只能用下面清單裡的代號（e 開頭是追蹤對象，t 開頭是論點）；清單裡沒有的不要列。\n"  # i18n-ok
+         "topic 是這則資料的主題，從這幾個選一個：markets（股市、匯率、加密資產的盤勢和個股漲跌）、"  # i18n-ok
+         "company（單一公司的營運、財報、財測、人事）、industry（供應鏈、技術、產品、產業動向）、"  # i18n-ok
+         "policy（監管、法規、出口管制、聽證、選舉）、macro（央行、利率、通膨、經濟數據）、"  # i18n-ok
+         "deals（併購、IPO、募資、大額交易）、personal（個人理財、消費、人物故事）、other（以上都不是）。"  # i18n-ok
+         "主題只看這則資料寫什麼，跟追蹤對象和論點無關。\n"  # i18n-ok
          "只輸出一個 JSON 物件，不要其他文字，格式：\n"  # i18n-ok
-         '{"entities": [{"ref": "e1", "importance": "high", "noise_kind": null, "relation": "bull", "confidence": "mid", "reason": "…"}],\n'
+         '{"topic": "company",\n'
+         ' "entities": [{"ref": "e1", "importance": "high", "noise_kind": null, "relation": "bull", "confidence": "mid", "reason": "…"}],\n'
          ' "theses": [{"ref": "t1", "relation": "strengthens", "grade": "B", "importance": "mid", "noise_kind": null, "confidence": "mid", "reason": "…"}],\n'
          ' "points": [{"text": "…", "cites": [{"p": 1, "quote": "…"}]}]}\n\n')
 RULES_SHA256 = hashlib.sha256(RULES.encode("utf-8")).hexdigest()
@@ -273,10 +284,22 @@ def _rated(raw: dict) -> dict | None:
             "confidence": raw["confidence"], "reason": reason}
 
 
+def _topic(raw) -> str | None:
+    """主題的代號。程式先修：去空白、轉小寫、中文名稱換成代號；還是不在清單裡回 None（未分類）。"""
+    if not isinstance(raw, str):
+        return None
+    value = raw.strip()[:40]
+    value = TOPIC_LABELS.get(value, value.lower())
+    return value if value in TOPICS else None
+
+
 def parse(text: str, paras: list[dict], entity_refs: dict, thesis_refs: dict) -> dict:
     """拆成 {entities, theses, points, dropped}。不是 JSON 物件丟 TriageError；個別不合格的條目丟掉並計數。"""
     data = _json_object(text)
-    dropped = {"entities": 0, "theses": 0, "points": 0}
+    dropped = {"entities": 0, "theses": 0, "points": 0, "topic": 0}
+    topic = _topic(data.get("topic"))
+    if topic is None:  # 不重問：重問是整則再分類一次，會在只能新增的帳本裡再寫一次判斷；放「未分類」讓使用者自己放
+        dropped["topic"] = 1
     out_e, seen = [], set()
     for raw in data.get("entities") if isinstance(data.get("entities"), list) else []:
         ref = raw.get("ref") if isinstance(raw, dict) else None
@@ -319,7 +342,7 @@ def parse(text: str, paras: list[dict], entity_refs: dict, thesis_refs: dict) ->
             dropped["points"] += 1
             continue
         points.append({"text": text_, "cites": good, "inferred": False})
-    return {"entities": out_e, "theses": out_t, "points": points, "dropped": dropped}
+    return {"topic": topic, "entities": out_e, "theses": out_t, "points": points, "dropped": dropped}
 
 
 # ---------- 讀寫 ----------
@@ -499,7 +522,7 @@ class Store:
         common = {"item": item_id, "retrospective": retro, "time_unknown": not time_known, "blind": None,
                   "engine": res.get("engine") or "", "model": res.get("model") or "", "prompt_version": version,
                   "content_hash": content_hash}
-        body = {"entities": parsed["entities"], "theses": parsed["theses"], "points": parsed["points"],
+        body = {"topic": parsed["topic"], "entities": parsed["entities"], "theses": parsed["theses"], "points": parsed["points"],
                 "dropped": parsed["dropped"], "retrospective": retro, "time_unknown": not time_known,
                 "importance": _top([*parsed["entities"], *parsed["theses"]]), "judgments": [], "evidence": [], "linked": []}
         with self.index.write() as db:
@@ -594,6 +617,22 @@ def store(app, create: bool = True) -> Store | None:
                 return None
             _STORES[path] = Store(ledger.shared(path, create=True))
         return _STORES[path]
+
+
+def topics(app) -> dict[str, str]:
+    """每則資料最新一次分類的主題 {資料 id: 代號}，給資料庫側欄的「自動分類」。沒有主題（舊版分類、AI 給錯）的不列。
+    資料庫還沒建或讀不出來時回空的：側欄只是少了自動分類，資料庫照常能用。"""
+    s = store(app, create=False)
+    if s is None:
+        return {}
+    try:
+        with s.index.read() as db:
+            rows = db.execute("SELECT item_id, json_extract(body, '$.topic') AS topic FROM triage_results "
+                              "WHERE seq IN (SELECT MAX(seq) FROM triage_results GROUP BY item_id)").fetchall()
+    except sqlite3.Error as e:
+        log.warning("讀主題失敗 %s", type(e).__name__)
+        return {}
+    return {r["item_id"]: r["topic"] for r in rows if r["topic"] in TOPICS}
 
 
 def enqueue(app, item_id: str, content_hash: str) -> bool:

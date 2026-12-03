@@ -404,7 +404,7 @@ class Workspace:
 
     def patch_item(self, fields: dict) -> dict:
         allowed = {"tags", "status", "starred", "rating", "last_opened", "meta_override", "archived",
-                   "reading_plan", "interested", "manual_order", "paper_ref"}
+                   "reading_plan", "interested", "manual_order", "paper_ref", "topic"}
 
         def apply(item):
             for k, v in fields.items():
