@@ -10,7 +10,7 @@
 - 上限：今天的資料、和還沒記過日期的舊資料，各最多掃 MAX_SCAN 則（超過回 truncated）；最多回 MAX_LIMIT 則。
 - 今天有待分類的資料、而分類因為只有關不掉工具的 CLI（Codex、Antigravity）跑不了時，回 triage_block 說明（ticket 104）。
 - 今天匯入、但發布在今天以前的資料另外回在 earlier（ticket 163）：套同樣的重要度和追蹤對象篩選，不算進 counts 和 entities
-  的數字；最多回 MAX_EARLIER 則，同樣寫揭露紀錄。同一件事今天已經有報導的不重複列。
+  的數字；最多回 MAX_EARLIER 則，同樣寫揭露紀錄。同一件事今天已經有報導的，併進今天那則的 Story，不在這裡重複列。
 """
 from __future__ import annotations
 
@@ -309,11 +309,12 @@ def build(app, query: dict, engine=None) -> dict:
         item["importance"] = item["top"]["importance"] if item["top"] else "none"
         item["linked"] = _linked(result) if result else set()
     pending = sum(1 for i in found + earlier if i["state"] == "pending")  # 待分類算則數（排隊的是每一則），其他都算 Story
-    # 同一件事今天已經有報導：看今天那一則的各家報導就好，較早發布的那區不再列一次
+    # 同一件事今天已經有報導：較早發布的那則併進今天的 Story（各家報導、重要度、追蹤對象一起算），較早發布的那區不再列一次
     story = s.index.stories_of([i["id"] for i in found + earlier])
     told = {story[i["id"]] for i in found if i["id"] in story}
+    joined = [i for i in earlier if story.get(i["id"]) in told]
     earlier = _stories(s, [i for i in earlier if story.get(i["id"]) not in told])
-    found = _stories(s, found)
+    found = _stories(s, found + joined)
 
     # 篩選的數量：重要度的數量看已選的追蹤對象，追蹤對象的數量看已選的重要度（只算今天的，較早發布的不算）
     counts = {level: 0 for level in LEVELS}

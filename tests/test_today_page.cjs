@@ -345,3 +345,16 @@ test("the earlier section is read from the response and survives odd data", asyn
   const odd = T.rowHtml({ ...old, at: "not a time", added_at: "" }, undefined, null, T.state, true);
   assert.doesNotMatch(odd, /發布|匯入|Invalid/);
 });
+
+test("an earlier report merged into today's story shows its publish date, not just the time (gate F1)", () => {
+  const S = { ...base(), date: "2026-11-12" };
+  const merged = { ...ITEM, id: "old1", at: "2026-11-11T14:00:00+00:00", time_known: true,  // 台北 11/11 22:00
+                   sources: [{ id: "old1", publisher: "範例社", at: "2026-11-11T14:00:00+00:00", time_known: true },
+                             { id: "new1", publisher: "轉載社", at: "2026-11-12T00:00:00+00:00", time_known: true }] };
+  const html = X.rowHtml(merged, undefined, 0, S);
+  assert.match(html, /<div class="meta"><span data-no-i18n>範例通訊社<\/span><span>發布 11\/11 22:00<\/span>/);
+  assert.match(html, /範例社<\/span><\/a> <span class="muted">發布 11\/11 22:00<\/span>/);
+  assert.match(html, /轉載社<\/span><\/a> <span class="muted">08:00<\/span>/);  // 今天的照舊只寫時間
+  assert.match(X.rowHtml({ ...ITEM, at: "2026-11-12T01:00:00+00:00" }, undefined, 0, S), /<span>09:00<\/span>/);
+  assert.match(X.rowHtml(merged), /<span>22:00<\/span>/);  // 沒有日期資訊時照舊
+});

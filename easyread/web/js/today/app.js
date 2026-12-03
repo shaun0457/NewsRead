@@ -98,6 +98,13 @@ window.PR = window.PR || {};
     return d.toLocaleTimeString(PR.lang === "en" ? "en-GB" : "zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Taipei" });
   }
 
+  /* 發布在 date（台北，YYYY-MM-DD）以外的日子：顯示日期，不只時間。沒有 date 時當成同一天 */
+  function otherDay(at, date) {
+    const d = new Date(at);
+    if (!date || Number.isNaN(d.getTime())) return false;
+    return d.toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" }) !== date;
+  }
+
   /* 月/日 時:分（台北）：較早發布的那一區顯示發布日期 */
   function dayTime(at) {
     const d = new Date(at);
@@ -134,13 +141,13 @@ window.PR = window.PR || {};
   }
 
   /* 同一件事有好幾家報導（Story，ticket 20）：收合的清單，點開看各家來源 */
-  function sourcesHtml(item, tx) {
+  function sourcesHtml(item, tx, date) {
     tx = tx || T();
     const list = Array.isArray(item.sources) ? item.sources : [];
     if (list.length < 2) return "";
     const rows = list.map((src) => {
       const t = time(src);
-      const when = !t ? "" : src.time_known === false ? tx.importedAt(t) : t;
+      const when = !t ? "" : src.time_known === false ? tx.importedAt(t) : otherDay(src.at, date) ? tx.publishedOn(dayTime(src.at)) : t;
       const name = src.publisher ? `<span data-no-i18n>${esc(src.publisher)}</span>` : esc(tx.unknownSource);
       const mark = src.id === item.id ? ` <span class="muted">${esc(tx.thisOne)}</span>` : "";
       return `<li><a href="${esc(readerHref(src.id))}"${src.id === item.id ? ' aria-current="true"' : ""}>${name}</a>`
@@ -153,8 +160,10 @@ window.PR = window.PR || {};
   function rowHtml(item, tx, index, S, earlier) {
     tx = tx || T();
     const t = time(item);
+    const date = S && S.date;
     let when = !t ? "" : item.time_known === false
-      ? `<span title="${esc(tx.importedTitle)}">${esc(tx.importedAt(t))}</span>` : `<span>${esc(t)}</span>`;
+      ? `<span title="${esc(tx.importedTitle)}">${esc(tx.importedAt(t))}</span>`
+      : otherDay(item.at, date) ? `<span>${esc(tx.publishedOn(dayTime(item.at)))}</span>` : `<span>${esc(t)}</span>`;  // 併進今天 Story 的較早報導
     if (earlier) {  // 較早發布、今天匯入（ticket 163）：發布日期和今天幾點匯入
       const pub = dayTime(item.at), added = item.added_at ? time({ at: item.added_at }) : "";
       when = (pub ? `<span>${esc(tx.publishedOn(pub))}</span>` : "") + (added ? `<span>${esc(tx.importedToday(added))}</span>` : "");
@@ -175,7 +184,7 @@ window.PR = window.PR || {};
     const sub = tt.sub && tt.sub !== tt.main && !item.same_language ? `<div class="t-sub" lang="${esc(tt.subLang || "")}" data-no-i18n>${esc(tt.sub)}</div>` : "";
     return `<article class="story"${at}><div class="aside">${badge(item.importance, tx)}</div>`
       + `<div class="t"><a href="${esc(readerHref(item.id))}" data-no-i18n>${esc(tt.main)}</a>${sub}</div>`
-      + `<div class="meta">${meta}</div>${sourcesHtml(item, tx)}${why}`
+      + `<div class="meta">${meta}</div>${sourcesHtml(item, tx, date)}${why}`
       + (ents || top ? `<div class="ents">${ents}${top}</div>` : "") + detailHtml(item, tx) + `</article>`;
   }
 

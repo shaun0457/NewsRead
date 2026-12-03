@@ -420,12 +420,17 @@ class TodayEarlierTest(TodayBase):
         data = self.build()
         self.assertEqual(([i["id"] for i in data["items"]], data["earlier"]), ([item], []))
 
-    def test_story_already_reported_today_is_not_repeated(self):
+    def test_story_already_reported_today_takes_in_the_earlier_report(self):
+        # 昨天的通訊社稿今天才匯入（高），今天另一家轉載（低），兩則是同一個 Story（gate F1）
         old = self.imported_today(self.item("high", hours=30))
-        new = self.item("mid", hours=1)
+        new = self.item("low", hours=1)
         with mock.patch.object(self.index, "stories_of", lambda ids: {i: "story-1" for i in ids if i in (old, new)}):
-            data = self.build()
-        self.assertEqual(([i["id"] for i in data["items"]], data["earlier"]), ([new], []))
+            data = self.build()  # 預設篩選不含「低」：併進來的高讓這件事照樣列出
+            full = self.build(importance="high,mid,none,low,noise")
+        self.assertEqual(([i["id"] for i in data["items"]], data["earlier"], data["earlier_total"]), ([old], [], 0))
+        row = data["items"][0]
+        self.assertEqual((row["importance"], [s["id"] for s in row["sources"]]), ("high", [old, new]))  # 各家報導含較早的那則
+        self.assertEqual((full["counts"]["high"], full["counts"]["low"], full["total"]), (1, 0, 1))  # 算進今天，同一件事只算一則
 
     def test_earlier_is_capped(self):
         for h in (30, 31, 32):
