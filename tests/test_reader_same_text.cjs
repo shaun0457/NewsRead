@@ -119,3 +119,37 @@ test("find still searches the original copy and shows it for translated news", (
   parts["[data-next]"].onclick();
   assert.deepStrictEqual(calls, ["both"]);
 });
+
+// 段落右鍵選單：同字的新聞沒有「英文原文」，複製那一份叫「複製原文」（ticket 177）
+function blockMenuLabels(sameText) {
+  const listeners = {};
+  const el = () => ({ classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+  let shown = null;
+  const PR = {
+    state: { paper: { meta: {} } },
+    prefs: { mode: "zh" },
+    blockById: { b1: { id: "b1", en: "原文那一段" } },
+    blockKeys: () => ["b1"], hasZh: () => true, sameText: () => sameText, originalFirst: () => false,
+    canChat: () => false, canAsk: () => false, feature: () => true, keyOf: () => "", editOf: () => null,
+    t: (s) => s, esc: (s) => s, icon: () => "", throttle: (f) => f,
+    $: () => null, $$: () => [], on() {}, menu: (where, items) => { shown = items; },
+  };
+  const document = {
+    addEventListener: (type, fn) => { (listeners[type] = listeners[type] || []).push(fn); },
+    getElementById: () => el(),
+  };
+  vm.runInNewContext(src("js/reader/actions.js"), { window: { PR, addEventListener() {} }, document, getSelection: () => ({ toString: () => "" }) });
+  const blk = { dataset: { id: "b1" } };
+  const target = { closest: (sel) => (sel === "#paper .blk" ? blk : null) };
+  listeners.contextmenu.forEach((fn) => fn({ target, clientX: 0, clientY: 0, preventDefault() {} }));
+  return shown.filter((x) => x !== "-").map((x) => x.label);
+}
+
+test("the paragraph menu offers 复制原文, not 复制英文原文, on a Traditional-Chinese original", () => {
+  const same = blockMenuLabels(true);
+  assert.ok(same.includes("复制原文"), JSON.stringify(same));
+  assert.ok(!same.includes("复制英文原文"), JSON.stringify(same));
+  const other = blockMenuLabels(false);
+  assert.ok(other.includes("复制英文原文"), JSON.stringify(other));
+  assert.ok(!other.includes("复制原文"), JSON.stringify(other));
+});
