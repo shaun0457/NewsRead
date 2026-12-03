@@ -21,11 +21,11 @@
     ["translating", PR.t("翻译中"), "sparkle", (i) => !i.archived && i.job && ["queued", "running"].includes(i.job.state) && i.job.type !== "prepare"],  // 只准备原页（导入不翻译、Zotero 迁移）不算
   ];
   const ARCHIVED = ["archived", PR.t("已封存"), "archive", (i) => Boolean(i.archived)];
-  L.VIEWS = BUILTIN.concat(AUTO, [ARCHIVED]);
+  L.VIEWS = BUILTIN.concat(AUTO, [ARCHIVED], L.TOPIC_VIEWS || []);  // 自動分類（topics.js）的主題也是檢視
   L.updateStatusViews = function (statuses) {
     const states = (statuses && statuses.length ? statuses : DEFAULT_STATUS).filter((s) => s.id !== "paused");
     BUILTIN = [ALL].concat(states.map((s) => [s.id, PR.t(s.label), s.id === "done" ? "check" : "book", (i) => !i.archived && (i.status || "unread") === s.id]), [STARRED]);
-    L.VIEWS = BUILTIN.concat(AUTO, [ARCHIVED]);
+    L.VIEWS = BUILTIN.concat(AUTO, [ARCHIVED], L.TOPIC_VIEWS || []);
   };
   const statusMap = () => Object.fromEntries((L.statuses && L.statuses.length ? L.statuses : DEFAULT_STATUS).map((s) => [s.id, PR.t(s.label)]));
   const RECENT_SHORT = 5, RECENT_MAX = 10;
@@ -92,7 +92,11 @@
     }).join("");
     const hiddenList = (L.side && L.side.hidden) ? L.side.hidden : [];
     let h = pinned ? '<h3>' + PR.t("置顶") + '</h3><div class="sgroup">' + pinned + "</div>" : "";
-    h += '<h3>' + PR.t("分类") + '<button class="h-add" data-add title="' + PR.t("新建分类") + '">' + PR.icon("plus", "sm") + "</button></h3><div class=\"sgroup\" data-drop-zone>" +
+    const topics = L.TOPIC_VIEWS && L.isNews && L.items.some((i) => L.isNews(i) && !i.archived)
+      ? L.TOPIC_VIEWS.filter(([k, , , fn]) => (k !== "topic:none" || count(fn)) && !hiddenList.includes(k) && !isPinned("v:" + k)) : [];
+    if (topics.length) h += '<h3><span>' + PR.t("自動分類") + ' <span class="ai-tag" title="' + PR.t("AI 依新聞內容判斷主題；拖到別的主題或在詳情按「改」就能換") + '">AI</span></span></h3><div class="sgroup side-topics">' +
+      topics.map((v) => viewRow(v)).join("") + "</div>";
+    h += '<h3>' + (topics.length ? PR.t("我的分類") : PR.t("分类")) + '<button class="h-add" data-add title="' + PR.t("新建分类") + '">' + PR.icon("plus", "sm") + "</button></h3><div class=\"sgroup\" data-drop-zone>" +
       BUILTIN.filter(([k]) => k === "all" || (!hiddenList.includes(k) && !isPinned("v:" + k))).map((v) => viewRow(v)).join("") +
       AUTO.filter(([k, , , fn]) => count(fn) && !hiddenList.includes(k)).map((v) => viewRow(v)).join("") +
       catTree(cats) +
@@ -124,7 +128,7 @@
     if (row.dataset.view) {
       const k = row.dataset.view, key = "v:" + k;
       const items = [{ label: isPinned(key) ? PR.t("取消置顶") : PR.t("置顶"), icon: "pin", fn: () => L.togglePin(key) }];
-      if (k !== "all" && k !== "archived") items.push({ label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden(k, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: row.textContent.trim().replace(/\d+$/, "") })); } });
+      if (k !== "all" && k !== "archived" && !k.startsWith("topic:")) items.push({ label: PR.t("在侧栏隐藏"), icon: "x", fn: () => { L.setHidden(k, true); PR.toast(PR.t("已隐藏“{name}”，可以在 设置 → 侧边栏 里再打开", { name: row.textContent.trim().replace(/\d+$/, "") })); } });
       return PR.menu(where, items);
     }
     if (row.dataset.cat) {
@@ -228,9 +232,9 @@
   let dragId = null;
   document.addEventListener("dragstart", (e) => { const r = e.target.closest && e.target.closest(".row[data-id], .srow[data-leaf]"); if (r) { dragId = r.dataset.id || r.dataset.leaf; e.dataTransfer.setData("text/plain", dragId); e.dataTransfer.effectAllowed = "copy"; side.classList.add("dragging"); } });
   document.addEventListener("dragend", () => { dragId = null; side.classList.remove("dragging"); PR.$$(".srow.drop", side).forEach((x) => x.classList.remove("drop")); });
-  /* 能放的地方：自建分类、在读 / 未读 / 已读（改状态）、星标、已封存、“新建分类” */
+  /* 能放的地方：自建分类、在读 / 未读 / 已读（改状态）、星标、已封存、“新建分类”、自動分類的主題（換主題） */
   const STATUS = statusMap;
-  const dropTarget = (e) => dragId && e.target.closest(".srow[data-cat], .srow[data-view='starred'], .srow[data-status-view], .srow[data-view='archived'], .srow[data-add]");
+  const dropTarget = (e) => dragId && e.target.closest(".srow[data-cat], .srow[data-view='starred'], .srow[data-status-view], .srow[data-view='archived'], .srow[data-add], .side-topics .srow[data-view^='topic:']");
   side.addEventListener("dragover", (e) => {
     const row = dropTarget(e);
     PR.$$(".srow.drop", side).forEach((x) => x !== row && x.classList.remove("drop"));
@@ -246,7 +250,12 @@
     // 多选时拖的是勾着的一篇，就把勾着的全部一起放过去
     const its = (L.picking && L.picked.has(dragId) ? Array.from(L.picked) : [dragId]).map(L.byId).filter(Boolean);
     const v = row.dataset.view, c = row.dataset.cat, n = its.length;
-    if (v === "archived") {
+    if (v && v.startsWith("topic:")) {  // 主題：只有新聞有；拖到「未分類」是交回 AI 判斷
+      const key = L.topicKey(v);
+      if (!its.some(L.isNews)) PR.toast(PR.t("只有新聞會分主題"));
+      else if (!L.setTopic(its.map((i) => i.id), key)) PR.toast(key ? PR.t("已經在「{name}」了", { name: L.topicLabel(key) }) : PR.t("沒有你改過主題的新聞"));
+    }
+    else if (v === "archived") {
       const toArchive = its.filter((i) => !i.archived);
       if (toArchive.length) {
         L.patchMany(toArchive.map((i) => [i.id, { archived: true }]));

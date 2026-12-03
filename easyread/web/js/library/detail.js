@@ -82,7 +82,8 @@
     return '<div class="kv"><span>' + PR.t("媒體") + "</span><span>" + PR.esc(i.publisher || "—") + "</span>" +
       "<span>" + PR.t("發布") + "</span><span>" + PR.esc(pub) + (known && PR.timeSourceLabel ? PR.esc(PR.t("（來源：{src}）", { src: PR.timeSourceLabel(i.time_source) })) : "") + "</span>" +
       "<span>" + PR.t("匯入") + "</span><span>" + PR.esc(PR.relTime(i.added)) + (i.last_opened ? PR.t("　·　上次打开 {t}", { t: PR.esc(PR.relTime(i.last_opened)) }) : "") + "</span>" +
-      (i.parsed_blocks ? "<span>" + PR.t("正文") + "</span><span>" + PR.t("{n} 段", { n: i.parsed_blocks }) + "</span>" : "") + "</div>";
+      (i.parsed_blocks ? "<span>" + PR.t("正文") + "</span><span>" + PR.t("{n} 段", { n: i.parsed_blocks }) + "</span>" : "") +
+      (L.topicDetailHtml ? L.topicDetailHtml(i) : "") + "</div>";  // 主題（topics.js，ticket 176）
   }
 
   PR.renderDetail = function () {
@@ -193,6 +194,8 @@
     if (!d) return;
     const act = d.dataset.d;
     if (act === "newcat") { d.hidden = true; const inp = PR.$("#catInput"); inp.hidden = false; inp.focus(); return; }
+    if (act === "topic") return L.topicMenu(i.id, d);
+    if (act === "topicreset") return L.setTopic([i.id], "");
     if (act === "close") L.select(null);
     else if (act === "star") L.patch(i.id, { starred: !i.starred });
     else if (act === "archive") {
@@ -253,6 +256,7 @@
       { label: L.side.pinned.includes("p:" + id) ? PR.t("取消置顶") : PR.t("置顶到侧栏"), icon: "pin", fn: () => L.togglePin("p:" + id) },
       "-",
       ...L.catMenuItems(id),
+      ...(L.topicMenu && L.isNews(i) ? [{ label: PR.t("換主題…"), icon: "folder", fn: () => L.topicMenu(id, where) }] : []),
       ...(L.statuses || [{ id: "unread", label: PR.t("待閱讀") }, { id: "reading", label: PR.t("閱讀中") }, { id: "organizing", label: PR.t("待整理") }, { id: "done", label: PR.t("已完成") }]).filter((s) => s.id !== "paused").map((s) => ({ label: PR.t("標為{status}", { status: PR.t(s.label) }), fn: setStatus(s.id) })),
       "-",
       { label: PR.t("复制 BibTeX"), icon: "copy", fn: () => copy(PR.cite(i, "bibtex"), " BibTeX") },
