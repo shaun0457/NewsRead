@@ -5,8 +5,14 @@
   "use strict";
   const S = PR.state;
   const targetCode = () => (S.paper && S.paper.meta && S.paper.meta.target) || (S.item || {}).target || "zh";
-  PR.readingView = () => (PR.prefs.mode === "bi" ? "both" : PR.prefs.lead === "original" ? "original" : "translation");
-  PR.originalFirst = () => (PR.prefs.mode === "bi" ? PR.prefs.biOrder : PR.prefs.lead) === "original";
+  /* 原文本來就是繁體中文的新聞（ticket 171）：原文欄和譯文欄是同一份字，原文 / 譯文 / 雙語沒有分別，
+     不管存的偏好是什麼都只顯示一份。簡體轉繁體的（hant_converted）原文是簡體，切換照舊有意義 */
+  PR.sameText = () => {
+    const m = (S.paper && S.paper.meta) || {};
+    return !!(m.same_language && !m.hant_converted);
+  };
+  PR.readingView = () => (PR.sameText() ? "translation" : PR.prefs.mode === "bi" ? "both" : PR.prefs.lead === "original" ? "original" : "translation");
+  PR.originalFirst = () => !PR.sameText() && (PR.prefs.mode === "bi" ? PR.prefs.biOrder : PR.prefs.lead) === "original";
   PR.viewLabels = function () {
     const lang = PR.targetName(targetCode());
     return {
@@ -91,6 +97,7 @@
   PR.applyReadingLanguage = function () {
     const first = PR.originalFirst();
     document.body.classList.toggle("original-first", first);
+    document.body.classList.toggle("same-text", PR.sameText());
     syncBar();
     if (!S.paper) return;
     // 标题里的英文（.en-title）拆成和译文同级的一行，才能整体换先后

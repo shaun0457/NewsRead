@@ -4,7 +4,7 @@
   "use strict";
   PR.runAction = function (id) {
     const g = {
-      mode: () => PR.setPref("mode", PR.prefs.mode === "bi" ? "zh" : "bi"),
+      mode: () => PR.sameText() || PR.setPref("mode", PR.prefs.mode === "bi" ? "zh" : "bi"),  // 原文就是繁體中文的新聞沒有雙語可切
       toc: () => PR.toggleDrawer(null, "toc"),
       fontUp: () => PR.bumpFont(1), fontDown: () => PR.bumpFont(-1), fontReset: () => PR.resetType(),
       pages: () => PR.togglePages(), notes: () => PR.toggleNotesPanel(),

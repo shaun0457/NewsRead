@@ -10,6 +10,9 @@
 #orderMenu .tick { display: inline-flex; width: 16px; color: var(--accent); }
 #orderMenu .tick .i { width: 15px; height: 15px; }
 body.en-only .view-seg { display: none; }
+/* 原文本來就是繁體中文（ticket 171）：原文和譯文是同一份字，切換鈕藏起來，原文那一份（含標題的原文行）也不顯示 */
+body.same-text .view-seg, body.same-text #settings .view-row-narrow { display: none !important; }
+body.same-text #paper .en { display: none !important; }
 
 /* 译文在前：标题里的原文一行放在译文下面，小一号 */
 body:not(.original-first) #paper .heading-original {
