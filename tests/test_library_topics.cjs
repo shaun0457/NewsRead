@@ -207,3 +207,35 @@ test("資料的右鍵選單：新聞有「換主題…」，PDF 沒有", () => {
   PR.rowMenu("p1", { x: 0, y: 0 });
   assert.ok(!menus.at(-1).items.some((x) => x.label === "換主題…"));
 });
+
+// 詳情面板的按鈕：點了要真的接到選單和交回（不只是畫出按鈕）
+function clickDetail(node, act) {
+  const d = { dataset: { d: act } };
+  return node("#detail").click({ target: { closest: (sel) => (sel === "[data-d]" ? d : null) } });
+}
+
+test("詳情按「改」打開這則的換主題選單，按「交回 AI 判斷」清掉你改的", async () => {
+  const { L, node, menus, patches, toasts } = setup();
+  L.items = [news("n1", { topic: "deals", topic_ai: "company" })];
+  L.selected = "n1";
+  await clickDetail(node, "topic");
+  assert.equal(menus.at(-1).items[0].label, "AI 判斷：公司與財報");
+  assert.equal(menus.at(-1).where.dataset.d, "topic");
+  await clickDetail(node, "topicreset");
+  assert.deepEqual(plain(patches.at(-1)), [["n1", { topic: "" }]]);
+  assert.equal(toasts.at(-1).msg, "已交回 AI 判斷主題");
+  assert.equal(L.topicOf(L.byId("n1")), "company");
+});
+
+test("多選時拖勾著的一則，勾著的新聞一起換主題；PDF 跳過，復原一起復原", () => {
+  const { L, node, listeners, toasts, patches } = setup();
+  L.items = [news("n1", { topic_ai: "markets" }), news("n2", { topic: "policy", topic_ai: "macro" }), paper("p1"), news("n3", { topic_ai: "macro" })];
+  L.picking = true;
+  L.picked = new Set(["n1", "n2", "p1"]);
+  drag(listeners, node("#side"), "n2", "topic:deals");
+  assert.deepEqual(plain(patches.at(-1)), [["n1", { topic: "deals" }], ["n2", { topic: "deals" }]]);
+  assert.equal(toasts.at(-1).msg, "已把 2 則移到「併購與資金」");
+  assert.equal(L.byId("n3").topic, undefined);
+  toasts.at(-1).action.fn();
+  assert.deepEqual(plain(patches.at(-1)), [["n1", { topic: "" }], ["n2", { topic: "policy" }]]);
+});
