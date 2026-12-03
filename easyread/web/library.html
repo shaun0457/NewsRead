@@ -24,6 +24,7 @@
 <body>
 <header class="topbar">
   <a class="brand" href="/"><img class="mark" src="/web/paperread-mark.png" width="26" height="26" alt=""><span>News<b>Read</b></span></a>
+  <nav class="nav" aria-label="主要頁面"><a href="/" aria-current="page">資料庫</a><a href="/today">今日新聞</a><a href="/entities">追蹤對象</a><a href="/usage">用量</a><a href="/settings">設定</a></nav>
   <label class="search">
     <span class="si"></span>
     <input id="q" type="search" placeholder="搜索标题、作者、分类、摘要" autocomplete="off">
@@ -31,7 +32,7 @@
   </label>
   <span class="grow"></span>
   <button class="engine-chip" id="engineChip"></button>
-  <button class="btn accent" id="importBtn"></button>
+  <button class="btn accent" id="importBtn" aria-label="匯入 PDF" title="匯入 PDF"></button>
   <button class="btn icon" id="helpBtn" title="幫助與快捷鍵（?）"></button>
   <button class="btn icon lang-btn" id="langBtn"></button>
   <button class="btn icon" id="settingsBtn" title="设置"></button>

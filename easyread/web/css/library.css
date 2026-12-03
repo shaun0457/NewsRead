@@ -1,11 +1,29 @@
 /* 文献库页 */
+/* 頂端導覽：和今日新聞、追蹤對象等頁同一排（ticket 155）；窄螢幕和其他頁一樣收起 */
+.topbar .nav { display: flex; flex: none; gap: 2px; margin-left: 10px; }
+.topbar .nav a { padding: 6px 10px; border-radius: 8px; color: var(--ink-2); white-space: nowrap; font-size: 14px; text-decoration: none; }
+.topbar .nav a:hover { background: var(--surface-2); color: var(--ink); }
+.topbar .nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+/* 放不下時依序收：用量、設定連結（右邊的額度膠囊和齒輪也通到那兩頁）、AI 膠囊（沒就緒的紅色警告留著）、
+   匯入文字和 / 提示，再收品牌字、縮間距 */
+@media (max-width: 1320px) {
+  .topbar .nav a[href="/usage"], .topbar .nav a[href="/settings"] { display: none; }
+  .topbar .engine-chip:not(.bad) { display: none; }
+  .topbar .search kbd, #importBtn span { display: none; }
+}
+@media (max-width: 960px) {
+  .topbar { gap: 8px; }
+  .topbar .brand span { display: none; }
+  .topbar .nav a { padding: 6px 8px; }
+}
+@media (max-width: 760px) { .topbar .nav { display: none; } }
 .topbar .search {
-  display: flex; align-items: center; gap: 8px; width: min(520px, 46vw); height: 34px; margin-left: 28px;
+  display: flex; align-items: center; gap: 8px; flex: 0 1 420px; min-width: 120px; height: 34px; margin-left: 12px;
   padding: 0 10px; border-radius: 9px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--rule);
   color: var(--ink-3);
 }
 .topbar .search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
-.topbar .search input { flex: 1; border: 0; outline: 0; background: none; height: 100%; color: var(--ink); font-size: 13.5px; }
+.topbar .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; height: 100%; color: var(--ink); font-size: 13.5px; }
 .topbar .search input::-webkit-search-cancel-button { display: none; }
 
 .lib { display: grid; grid-template-columns: 216px minmax(0, 1fr) 0; height: 100vh; padding-top: var(--bar-h); transition: grid-template-columns .25s ease; }
