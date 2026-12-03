@@ -207,6 +207,10 @@ class TodayTest(TodayBase):
         self.assertEqual((row["title_zh"], row["title_en"], row["target"]), ("晶片股因需求強勁上漲", "Chips rally on strong demand", "zh-TW"))
         ws.patch_item({"meta_override": {"title_zh": "使用者改的中文標題"}})
         self.assertEqual(self.build()["items"][0]["title_zh"], "使用者改的中文標題")
+        ws.update("paper", lambda p: p["meta"].pop("same_language", None))  # 英文原文：匯入時不會標 same_language
+        self.assertFalse(self.build()["items"][0]["same_language"])
+        ws.update("paper", lambda p: p["meta"].update(same_language=True))  # 中文原文（含簡體轉繁體）
+        self.assertTrue(self.build()["items"][0]["same_language"])
 
     def test_sql_chunks_cover_every_item(self):
         items = {self.item("high", hours=h) for h in (1, 2, 3)}

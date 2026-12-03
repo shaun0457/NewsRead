@@ -301,4 +301,8 @@ test("translated English news shows the Chinese title with the original below", 
   html = T.rowHtml({ ...ITEM, title: "Untranslated", title_en: "Untranslated", title_zh: "", target: "zh-TW" });
   assert.match(html, /data-no-i18n>Untranslated<\/a><\/div>/);
   assert.match(T.rowHtml({ ...en, title_en: "<i>x</i>" }), /&lt;i&gt;x&lt;\/i&gt;/);
+  // 簡體原文轉成繁體：兩個標題不一樣，但原文本來就是中文，只顯示一行（gate F1）
+  html = T.rowHtml({ ...ITEM, title: "台积电大涨", title_en: "台积电大涨", title_zh: "台積電大漲", target: "zh-TW", same_language: true });
+  assert.match(html, /data-no-i18n>台積電大漲<\/a><\/div>/);
+  assert.doesNotMatch(html, /t-sub|台积电/);
 });

@@ -178,7 +178,9 @@ def _item(lib, item_id: str) -> dict | None:
             "url": meta.get("source_url") or "", "preview_only": bool(meta.get("preview_only")),
             # 頁面照資料庫的規則挑主標題（翻好的中文在上、原文在下，ticket 161）
             "title_zh": str(shown.get("title_zh") or ""), "title_en": str(shown.get("title_en") or ""),
-            "target": str(shown.get("target") or "")}
+            "target": str(shown.get("target") or ""),
+            # 原文本來就是中文（簡體轉繁體也算）：只有一行標題，不把原文當副標題
+            "same_language": bool(meta.get("same_language"))}
 
 
 def _results(s, ids: list[str]) -> dict[str, dict]:
@@ -300,7 +302,7 @@ def build(app, query: dict, engine=None) -> dict:
     items = []
     for item in shown:
         result = item["result"]
-        row = {k: item[k] for k in ("id", "title", "title_zh", "title_en", "target", "publisher", "published_at", "time_known", "url", "preview_only", "state", "importance")}
+        row = {k: item[k] for k in ("id", "title", "title_zh", "title_en", "target", "same_language", "publisher", "published_at", "time_known", "url", "preview_only", "state", "importance")}
         row["at"] = ledger.iso(item["at"])
         row["reader_url"] = f"/read/{item['id']}"
         row["sources"] = [{"id": m["id"], "publisher": m["publisher"], "at": ledger.iso(m["at"]), "time_known": m["time_known"],
