@@ -54,6 +54,19 @@
   /* 文章（沒有 PDF）改用文章的說法（ticket 131）：論文筆記 → 文章筆記、論文開頭 → 文章開頭、第 N 頁 → 第 N 段（一段算一頁） */
   PR.art = (paperText, articleText) => (PR.noPdf() ? articleText : paperText);
   PR.pageLabel = (page) => (PR.noPdf() ? PR.t("第 {n} 段", { n: page }) : PR.t("第 {page} 页", { page }));
+  /* 「關於」面板的翻譯進度（ticket 165）：PDF 算頁；文章算段（匯入時每段都在 done_pages，還沒翻的在 en_pages），
+     原文本來就是中文（含簡體轉繁體）時不說翻譯 */
+  PR.progressAbout = (meta, tr) => {
+    meta = meta || {}; tr = tr || {};
+    const n = (meta.pages || []).length, en = (tr.en_pages || []).length, done = (tr.done_pages || []).length;
+    if (!PR.noPdf()) {
+      return { title: en ? PR.t("英文原文") : PR.t("译文"),
+               line: en ? PR.t("{done} / {n} 页，其中 {en} 页没有翻译。", { done, n, en }) : PR.t("{done} / {n} 页。", { done, n }) };
+    }
+    if (meta.same_language) return { title: PR.t("原文"), line: PR.t("共 {n} 段，原文就是中文，不用翻譯。", { n }) };
+    if (!en) return { title: PR.t("譯文"), line: PR.t("共 {n} 段，都翻好了。", { n }) };
+    return { title: PR.t("翻譯進度"), line: PR.t("共 {n} 段，{done} 段翻好了，{en} 段還是原文。", { n, done: Math.max(0, n - en), en }) };
+  };
   const PDF_ONLY = new Set(["pages"]);
   PR.feature = (id) => !(PDF_ONLY.has(id) && PR.noPdf()) &&
     (PR.features[id] != null ? Boolean(PR.features[id]) : Boolean(DEF_FEATURES[id]));
