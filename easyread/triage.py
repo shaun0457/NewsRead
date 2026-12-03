@@ -90,6 +90,13 @@ CREATE TABLE IF NOT EXISTS item_days (
   day TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS item_days_day ON item_days (day);
+-- 每則資料是哪一天匯入的（台北日期）。今日新聞用它找「今天加進來、較早發布的」（ticket 163）。
+-- 匯入時寫；這個表建立之前匯入的資料沒有紀錄（只影響升級當天的那一區）。
+CREATE TABLE IF NOT EXISTS item_added (
+  item_id TEXT PRIMARY KEY,
+  day TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS item_added_day ON item_added (day);
 -- 分類結果（只能新增）。重新分類是新的一筆，舊的保留。
 CREATE TABLE IF NOT EXISTS triage_results (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -339,13 +346,18 @@ class Store:
                        "updated_at=excluded.updated_at", (item_id, content_hash, now))
             return True
 
-    def set_days(self, days: dict[str, str | None]) -> None:
-        """記下每則資料是哪一天（YYYY-MM-DD，台北）；None = 讀不出時間，拿掉舊的紀錄。"""
-        if not days:
+    def set_days(self, days: dict[str, str | None], added: dict[str, str] | None = None) -> None:
+        """記下每則資料是哪一天（YYYY-MM-DD，台北）；None = 讀不出時間，拿掉舊的紀錄。
+        added：每則是哪一天匯入的（同樣是台北日期，ticket 163）。"""
+        added = added or {}
+        if not days and not added:
             return
-        for item_id in days:
+        for item_id in (*days, *added):
             _check_item(item_id)
         with self.index.write() as db:
+            for item_id, day in added.items():
+                db.execute("INSERT INTO item_added (item_id, day) VALUES (?,?) ON CONFLICT (item_id) DO UPDATE SET day=excluded.day",
+                           (item_id, day))
             for item_id, day in days.items():
                 if day is None:
                     db.execute("DELETE FROM item_days WHERE item_id=?", (item_id,))
@@ -560,6 +572,14 @@ def day_of(meta: dict, item: dict) -> str | None:
     return found[0].astimezone(TAIPEI).date().isoformat() if found else None
 
 
+def added_day(item: dict) -> str | None:
+    """這則是哪一天匯入的（台北日期）；讀不出匯入時間回 None。"""
+    try:
+        return ledger.parse_time(item.get("added") or "").astimezone(TAIPEI).date().isoformat()
+    except ValueError:
+        return None
+
+
 # ---------- 給伺服器、排程器、匯入用 ----------
 PREFIX = "/api/triage"
 _STORES: dict[Path, Store] = {}
@@ -589,7 +609,9 @@ def record_day(app, ws) -> None:
     """匯入時呼叫：記下這則是哪一天（今日新聞用）。資料庫出錯不擋匯入，只寫 log（今日新聞讀到時會補）。"""
     try:
         meta = (ws.load("paper") or {}).get("meta") or {}
-        store(app).set_days({ws.id: day_of(meta, ws.load("item") or {})})
+        item = ws.load("item") or {}
+        added = added_day(item)
+        store(app).set_days({ws.id: day_of(meta, item)}, {ws.id: added} if added else None)
     except (OSError, ValueError, sqlite3.Error) as e:
         log.warning("記下資料日期失敗 item=%s %s", ws.id, type(e).__name__)
 

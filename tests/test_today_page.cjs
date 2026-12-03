@@ -306,3 +306,42 @@ test("translated English news shows the Chinese title with the original below", 
   assert.match(html, /data-no-i18n>台積電大漲<\/a><\/div>/);
   assert.doesNotMatch(html, /t-sub|台积电/);
 });
+
+test("news added today but published earlier gets its own section after today's list (ticket 163)", () => {
+  // 2026-11-10 03:05 UTC = 台北 11/10 11:05 發布；2026-11-12 07:30 UTC = 台北 15:30 匯入
+  const old = { ...ITEM, id: "old1", title: "較早的範例新聞", at: "2026-11-10T03:05:00+00:00", added_at: "2026-11-12T07:30:00+00:00", importance: "mid" };
+  const row = X.rowHtml(old, undefined, null, base(), true);
+  assert.match(row, /<span>發布 11\/10 11:05<\/span><span>今天 15:30 匯入<\/span>/);
+  assert.doesNotMatch(row, /data-i=/);  // 不參與「顯示更多」的焦點
+  assert.match(row, /營收成長 &lt;script&gt;/);  // AI 的看法照樣顯示、照樣跳脫
+
+  const list = X.viewHtml({ ...base(), items: [ITEM], total: 1, counts: { high: 1 }, earlier: [old], earlierTotal: 1 });
+  assert.ok(list.indexOf("顯示 1 / 1 則") < list.indexOf("今天加進來、較早發布的"));  // 在今天的列表後面
+  assert.match(list, /<section class="group earlier" aria-labelledby="earlierTitle"><h2 class="section-title" id="earlierTitle">今天加進來、較早發布的 <span class="count">共 1 則<\/span><span class="hint">你今天加進來的，但不是今天的新聞<\/span><\/h2>/);
+  assert.match(list, /data-i="0"/);
+  assert.match(X.viewHtml({ ...base(), earlier: [old, { ...old, id: "old2" }], earlierTotal: 5 }), /共 5 則 · 顯示 2/);
+
+  // 今天沒有資料、或這個篩選今天沒有：照樣有空狀態，較早發布的那區接在後面
+  const empty = X.viewHtml({ ...base(), earlier: [old], earlierTotal: 1 });
+  assert.ok(empty.indexOf("今天還沒有資料") < empty.indexOf("今天加進來、較早發布的"));
+  const filtered = X.viewHtml({ ...base(), counts: { low: 2 }, earlier: [old], earlierTotal: 1 });
+  assert.ok(filtered.indexOf("這個篩選沒有資料") < filtered.indexOf("今天加進來、較早發布的"));
+  assert.doesNotMatch(X.viewHtml({ ...base(), items: [ITEM], total: 1, counts: { high: 1 } }), /較早發布/);
+});
+
+test("the earlier section is read from the response and survives odd data", async () => {
+  const PR = { lang: "zh-TW", t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m), esc: (s) => String(s == null ? "" : s), $: () => null };
+  const old = { ...ITEM, id: "old1", at: "2026-11-10T03:05:00+00:00", added_at: "2026-11-12T07:30:00+00:00" };
+  let reply = { items: [], counts: {}, earlier: [old], earlier_total: 3 };
+  PR.api = async () => reply;
+  const T = load(PR);
+  await T.load();
+  assert.equal(T.state.earlier.length, 1);
+  assert.equal(T.state.earlierTotal, 3);
+  reply = { items: [], counts: {}, earlier: "bad", earlier_total: "x" };
+  await T.load();
+  assert.deepEqual([T.state.earlier.length, T.state.earlierTotal], [0, 0]);
+  // 讀不出時間：不顯示日期，也不顯示壞掉的字
+  const odd = T.rowHtml({ ...old, at: "not a time", added_at: "" }, undefined, null, T.state, true);
+  assert.doesNotMatch(odd, /發布|匯入|Invalid/);
+});

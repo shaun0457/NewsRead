@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from easyread import ai_engines, ledger, today
+from easyread import ai_engines, ledger, today, triage
 from easyread.store import DataReadError
 from tests.doubles import ApiTestCase
 from tests.test_triage import Base
@@ -369,6 +369,77 @@ class TodayLimitTest(TodayBase):
         self.assertTrue(data["truncated"])
         self.assertEqual(data["total"], 2)
         self.assertFalse(self.build()["truncated"])
+
+
+class TodayEarlierTest(TodayBase):
+    """Ticket 163：今天匯入、發布在今天以前的資料，另外列在 earlier。"""
+
+    def imported_today(self, item: str, hours: float = 1) -> str:
+        """把這則改成 hours 小時前（今天）匯入的，再照匯入時的流程記下日期。"""
+        ws = self.app.lib.ws(item)
+        ws.update("item", lambda item: item.update(added=ledger.iso(ago(hours))))
+        triage.record_day(self.app, ws)
+        return item
+
+    def test_imported_today_but_published_earlier_is_listed_apart_and_not_counted(self):
+        old = self.imported_today(self.item("high", hours=30), hours=2)  # 昨天發布、今天匯入
+        self.item("high", hours=30)                                       # 昨天發布、別天匯入：不列
+        new = self.imported_today(self.item("mid", hours=1))              # 今天發布：在今天的列表
+        data = self.build()
+        self.assertEqual([i["id"] for i in data["items"]], [new])
+        self.assertEqual([i["id"] for i in data["earlier"]], [old])
+        self.assertEqual(data["earlier_total"], 1)
+        self.assertEqual(data["counts"], {"high": 0, "mid": 1, "none": 0, "low": 0, "noise": 0})  # 舊聞不算進今天的數字
+        self.assertEqual([e["count"] for e in data["entities"]], [1])
+        row = data["earlier"][0]
+        self.assertEqual((row["at"], row["added_at"], row["time_known"]), (ledger.iso(ago(30)), ledger.iso(ago(2)), True))
+        self.assertEqual((row["importance"], row["top"]["reason"]), ("high", "理由（範例）"))
+        self.assertEqual(self.exposed(), {old, new})  # 這一區也顯示 AI 的看法：照樣寫揭露紀錄
+        with mock.patch.object(self.index, "stories_of", lambda ids: {}):  # 沒有 Story 紀錄時也一樣：今天發布的不進這一區
+            self.assertEqual([i["id"] for i in self.build()["earlier"]], [old])
+
+    def test_import_records_the_import_day(self):
+        item = self.item("high", hours=30)
+        added = self.app.lib.ws(item).load("item")["added"]
+        days = {r["item_id"]: r["day"] for r in self.rows("SELECT item_id, day FROM item_added")}
+        self.assertEqual(days[item], ledger.parse_time(added).astimezone(today.TZ).date().isoformat())
+
+    def test_earlier_follows_the_importance_and_entity_filters(self):
+        high = self.imported_today(self.item("high", hours=30))
+        low = self.imported_today(self.item("low", hours=40))
+        self.assertEqual([i["id"] for i in self.build()["earlier"]], [high])
+        self.assertEqual([i["id"] for i in self.build(importance="low")["earlier"]], [low])
+        self.assertEqual([i["id"] for i in self.build(importance="high,low", entity=self.company)["earlier"]], [high, low])
+        data = self.build(importance="high,low", entity=self.theme)
+        self.assertEqual((data["earlier"], data["earlier_total"]), ([], 0))
+
+    def test_unknown_publish_time_imported_today_is_a_today_item(self):
+        from easyread import ingest
+        item = ingest.from_text(self.app, {"text": "範例新聞：沒有發布時間。\n\n第二段（範例）。", "title": "範例新聞"})["id"]
+        self.imported_today(item)
+        data = self.build()
+        self.assertEqual(([i["id"] for i in data["items"]], data["earlier"]), ([item], []))
+
+    def test_story_already_reported_today_is_not_repeated(self):
+        old = self.imported_today(self.item("high", hours=30))
+        new = self.item("mid", hours=1)
+        with mock.patch.object(self.index, "stories_of", lambda ids: {i: "story-1" for i in ids if i in (old, new)}):
+            data = self.build()
+        self.assertEqual(([i["id"] for i in data["items"]], data["earlier"]), ([new], []))
+
+    def test_earlier_is_capped(self):
+        for h in (30, 31, 32):
+            self.imported_today(self.item("high", hours=h))
+        with mock.patch.object(today, "MAX_EARLIER", 2):
+            data = self.build()
+        self.assertEqual((len(data["earlier"]), data["earlier_total"]), (2, 3))
+        self.assertEqual([i["at"] for i in data["earlier"]], [ledger.iso(ago(30)), ledger.iso(ago(31))])  # 同級新的在前
+
+    def test_items_imported_before_the_table_existed_are_simply_not_listed(self):
+        self.imported_today(self.item("high", hours=30))
+        self.sql("DELETE FROM item_added")
+        data = self.build()
+        self.assertEqual((data["earlier"], data["earlier_total"], data["truncated"]), ([], 0, False))
 
 
 class TodayApiTest(ApiTestCase):

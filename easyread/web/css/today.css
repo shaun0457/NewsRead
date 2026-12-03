@@ -12,6 +12,10 @@
 .group { margin: 0 0 18px; }
 h2.section-title { font-size: 13px; }
 .section-title .count { font-weight: 400; color: var(--ink-3); }
+.group.earlier { margin-top: 28px; }  /* 今天加進來、較早發布的（ticket 163） */
+.group.earlier .section-title { flex-wrap: wrap; }
+.group.earlier .hint { font-weight: 400; color: var(--ink-3); }
+.group.earlier .hint::before { content: "— "; }
 .noise-group > summary { cursor: pointer; list-style-position: inside; }
 .noise-list .story { opacity: .8; padding-block: 10px; }
 .noise-list .story .t { font-size: 15px; }

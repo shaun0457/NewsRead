@@ -9,6 +9,8 @@
   這頁依日期查，上限只算今天的資料；還沒記過日期的舊資料照舊看最近 SCAN_DAYS 天有動靜的，讀到時順便補記。
 - 上限：今天的資料、和還沒記過日期的舊資料，各最多掃 MAX_SCAN 則（超過回 truncated）；最多回 MAX_LIMIT 則。
 - 今天有待分類的資料、而分類因為只有關不掉工具的 CLI（Codex、Antigravity）跑不了時，回 triage_block 說明（ticket 104）。
+- 今天匯入、但發布在今天以前的資料另外回在 earlier（ticket 163）：套同樣的重要度和追蹤對象篩選，不算進 counts 和 entities
+  的數字；最多回 MAX_EARLIER 則，同樣寫揭露紀錄。同一件事今天已經有報導的不重複列。
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ LEVELS = ("high", "mid", "none", "low", "noise")  # 顯示順序；none = 還沒
 DEFAULT_LEVELS = ("high", "mid", "none")
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
+MAX_EARLIER = 50         # 「今天加進來、較早發布的」最多回幾則
 MAX_SCAN = 1000          # 今天的資料最多讀幾則（依分類狀態更新時間，新的在前）；還沒記日期的舊資料另外最多這麼多則
 SCAN_DAYS = 2            # 還沒記日期的舊資料只看這麼多天內有動靜的：今天發布的資料不會比這更早排進分類
 CHUNK = 400              # SQL 一次放幾個參數
@@ -110,7 +113,8 @@ def _linked(result: dict) -> set[str]:
 
 def _empty(date: str, levels, limit: int) -> dict:
     return {"date": date, "tz": "Asia/Taipei", "levels": list(levels), "limit": limit, "items": [], "total": 0, "more": False,
-            "truncated": False, "counts": {level: 0 for level in LEVELS}, "entities": [], "pending": 0, "triage_block": None}
+            "truncated": False, "counts": {level: 0 for level in LEVELS}, "entities": [], "pending": 0, "triage_block": None,
+            "earlier": [], "earlier_total": 0}
 
 
 def _triage_block(app, engine) -> dict | None:
@@ -168,12 +172,16 @@ def _item(lib, item_id: str) -> dict | None:
     if found is None:
         return None
     at, known = found
+    try:
+        added_at = ledger.parse_time(item.get("added") or "")
+    except ValueError:
+        added_at = None
     published = meta.get("published_at") or ""
     shown = dict(meta)
     override = item.get("meta_override")
     if isinstance(override, dict):  # 標題、來源顯示使用者改過的（跟資料庫列表一樣）
         shown.update({k: v for k, v in override.items() if v})
-    return {"at": at, "time_known": known, "title": str(shown.get("title_en") or shown.get("title_zh") or item_id),
+    return {"at": at, "time_known": known, "added_at": added_at, "title": str(shown.get("title_en") or shown.get("title_zh") or item_id),
             "publisher": str(shown.get("publisher") or ""), "published_at": published if known else "",
             "url": meta.get("source_url") or "", "preview_only": bool(meta.get("preview_only")),
             # 頁面照資料庫的規則挑主標題（翻好的中文在上、原文在下，ticket 161）
@@ -181,6 +189,28 @@ def _item(lib, item_id: str) -> dict | None:
             "target": str(shown.get("target") or ""),
             # 原文本來就是中文（簡體轉繁體也算）：只有一行標題，不把原文當副標題
             "same_language": bool(meta.get("same_language"))}
+
+
+def _scan_earlier(s, lib, today) -> tuple[list[dict], bool]:
+    """今天（台北）匯入、發布在今天以前的資料（ticket 163），和有沒有因為上限沒掃完。
+    依匯入時記下的匯入日期（item_added）和發布日期（item_days）找，再讀每則的時間確認一次（紀錄可能比檔案舊）。"""
+    with s.index.read() as db:
+        rows = db.execute("SELECT t.item_id, t.state FROM item_added a JOIN item_days d ON d.item_id=a.item_id "
+                          "JOIN triage_state t ON t.item_id=a.item_id WHERE a.day=? AND d.day<? "
+                          "ORDER BY t.updated_at DESC, t.item_id LIMIT ?", (today.isoformat(), today.isoformat(), MAX_SCAN + 1)).fetchall()
+    out = []
+    for row in rows[:MAX_SCAN]:
+        try:
+            found = _item(lib, row["item_id"])
+        except (DataReadError, OSError) as e:  # 同 _scan：跳過這則，log 只記 ID 和錯誤類型
+            log.warning("今日新聞略過讀不出來的資料 %s %s", row["item_id"], type(e).__name__)
+            continue
+        if found is None or found["added_at"] is None:
+            continue
+        if found["added_at"].astimezone(TZ).date() != today or found["at"].astimezone(TZ).date() >= today:
+            continue
+        out.append(found | {"id": row["item_id"], "state": row["state"]})
+    return out, len(rows) > MAX_SCAN
 
 
 def _results(s, ids: list[str]) -> dict[str, dict]:
@@ -267,18 +297,25 @@ def build(app, query: dict, engine=None) -> dict:
         return _empty(_today_of(datetime.now(timezone.utc)), levels, limit)
     now = s.index.clock()
     today = now.astimezone(TZ).date()
-    found, truncated = _scan(s, getattr(app, "lib", None), today, now)
-    results = _results(s, [i["id"] for i in found])
-    for item in found:
+    lib = getattr(app, "lib", None)
+    found, truncated = _scan(s, lib, today, now)
+    earlier, earlier_cut = _scan_earlier(s, lib, today)
+    truncated = truncated or earlier_cut
+    results = _results(s, [i["id"] for i in found + earlier])
+    for item in found + earlier:
         result = results.get(item["id"])
         item["result"] = result
         item["top"] = _top(result) if result else None
         item["importance"] = item["top"]["importance"] if item["top"] else "none"
         item["linked"] = _linked(result) if result else set()
-    pending = sum(1 for i in found if i["state"] == "pending")  # 待分類算則數（排隊的是每一則），其他都算 Story
+    pending = sum(1 for i in found + earlier if i["state"] == "pending")  # 待分類算則數（排隊的是每一則），其他都算 Story
+    # 同一件事今天已經有報導：看今天那一則的各家報導就好，較早發布的那區不再列一次
+    story = s.index.stories_of([i["id"] for i in found + earlier])
+    told = {story[i["id"]] for i in found if i["id"] in story}
+    earlier = _stories(s, [i for i in earlier if story.get(i["id"]) not in told])
     found = _stories(s, found)
 
-    # 篩選的數量：重要度的數量看已選的追蹤對象，追蹤對象的數量看已選的重要度
+    # 篩選的數量：重要度的數量看已選的追蹤對象，追蹤對象的數量看已選的重要度（只算今天的，較早發布的不算）
     counts = {level: 0 for level in LEVELS}
     facets: dict[str, int] = {}
     for item in found:
@@ -291,40 +328,51 @@ def build(app, query: dict, engine=None) -> dict:
     ents = sorted(({"id": i, "name": names[i]["name"], "type": names[i]["type"], "count": n} for i, n in facets.items() if i in names),
                   key=lambda e: (-e["count"], e["name"], e["id"]))[:MAX_FACETS]
 
-    matching = [i for i in found if i["importance"] in levels and (entity is None or entity in i["linked"])]
-    matching.sort(key=lambda i: (_RANK[i["importance"]], -i["at"].timestamp(), i["id"]))
-    shown = matching[:limit]
+    def pick(items: list[dict]) -> list[dict]:
+        out = [i for i in items if i["importance"] in levels and (entity is None or entity in i["linked"])]
+        out.sort(key=lambda i: (_RANK[i["importance"]], -i["at"].timestamp(), i["id"]))
+        return out
 
-    thesis_ids = {t["id"] for i in shown if i["result"] for t in i["result"]["theses"]}
-    theme_ids = {t["theme_id"] for i in shown if i["result"] for t in i["result"]["theses"] if t.get("theme_id")}
+    matching, matching_earlier = pick(found), pick(earlier)
+    shown, shown_earlier = matching[:limit], matching_earlier[:MAX_EARLIER]
+    both = shown + shown_earlier
+
+    thesis_ids = {t["id"] for i in both if i["result"] for t in i["result"]["theses"]}
+    theme_ids = {t["theme_id"] for i in both if i["result"] for t in i["result"]["theses"] if t.get("theme_id")}
     claims = _claims(s, thesis_ids)
-    detail_names = _names(s, theme_ids | {e["id"] for i in shown if i["result"] for e in i["result"]["entities"]})
-    items = []
-    for item in shown:
-        result = item["result"]
-        row = {k: item[k] for k in ("id", "title", "title_zh", "title_en", "target", "same_language", "publisher", "published_at", "time_known", "url", "preview_only", "state", "importance")}
-        row["at"] = ledger.iso(item["at"])
-        row["reader_url"] = f"/read/{item['id']}"
-        row["sources"] = [{"id": m["id"], "publisher": m["publisher"], "at": ledger.iso(m["at"]), "time_known": m["time_known"],
-                           "reader_url": f"/read/{m['id']}"} for m in item["members"]]
-        row.update(stale=False, top=None, entities=[], theses=[], retrospective=False)
-        if result:
-            row["stale"] = result.get("_state_hash") not in (None, result.get("_hash"))
-            row["retrospective"] = result["retrospective"]
-            row["top"] = item["top"]
-            row["entities"] = [{**{k: e[k] for k in _JUDGE_KEYS}, "name": detail_names.get(e["id"], {}).get("name") or e.get("name") or ""}
-                               for e in result["entities"]]
-            row["theses"] = [{**{k: t[k] for k in (*_JUDGE_KEYS, "grade", "theme_id")},
-                              "claim": claims.get(t["id"], ""), "theme_name": detail_names.get(t.get("theme_id"), {}).get("name") or ""}
-                             for t in result["theses"]]
-        items.append(row)
+    detail_names = _names(s, theme_ids | {e["id"] for i in both if i["result"] for e in i["result"]["entities"]})
     # 待分類的數量不看篩選；有待分類的才去問分類為什麼停著（要讀 AI 設定和偵測結果）
     block = _triage_block(app, engine) if pending else None
     # 讀取都做完了才寫揭露紀錄（一個交易），寫完直接回傳：寫失敗就整個請求失敗，不會留下「記了但沒顯示」的紀錄
-    s.index.record_exposures([i["id"] for i in shown if i["result"]], "today")
-    return {"date": today.isoformat(), "tz": "Asia/Taipei", "levels": list(levels), "limit": limit, "items": items,
+    s.index.record_exposures([i["id"] for i in both if i["result"]], "today")
+    return {"date": today.isoformat(), "tz": "Asia/Taipei", "levels": list(levels), "limit": limit,
+            "items": [_row(i, claims, detail_names) for i in shown],
             "total": len(matching), "more": len(matching) > len(shown), "truncated": truncated, "counts": counts, "entities": ents,
-            "pending": pending, "triage_block": block}
+            "pending": pending, "triage_block": block,
+            "earlier": [_row(i, claims, detail_names) for i in shown_earlier], "earlier_total": len(matching_earlier)}
+
+
+def _row(item: dict, claims: dict[str, str], detail_names: dict[str, dict]) -> dict:
+    """回給畫面的一則：顯示用的欄位、各家報導、AI 的看法。"""
+    result = item["result"]
+    row = {k: item[k] for k in ("id", "title", "title_zh", "title_en", "target", "same_language", "publisher", "published_at",
+                                "time_known", "url", "preview_only", "state", "importance")}
+    row["at"] = ledger.iso(item["at"])
+    row["added_at"] = ledger.iso(item["added_at"]) if item["added_at"] else ""
+    row["reader_url"] = f"/read/{item['id']}"
+    row["sources"] = [{"id": m["id"], "publisher": m["publisher"], "at": ledger.iso(m["at"]), "time_known": m["time_known"],
+                       "reader_url": f"/read/{m['id']}"} for m in item["members"]]
+    row.update(stale=False, top=None, entities=[], theses=[], retrospective=False)
+    if result:
+        row["stale"] = result.get("_state_hash") not in (None, result.get("_hash"))
+        row["retrospective"] = result["retrospective"]
+        row["top"] = item["top"]
+        row["entities"] = [{**{k: e[k] for k in _JUDGE_KEYS}, "name": detail_names.get(e["id"], {}).get("name") or e.get("name") or ""}
+                           for e in result["entities"]]
+        row["theses"] = [{**{k: t[k] for k in (*_JUDGE_KEYS, "grade", "theme_id")},
+                          "claim": claims.get(t["id"], ""), "theme_name": detail_names.get(t.get("theme_id"), {}).get("name") or ""}
+                         for t in result["theses"]]
+    return row
 
 
 def _today_of(now) -> str:
