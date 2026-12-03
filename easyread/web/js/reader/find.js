@@ -17,11 +17,13 @@
   function search() {
     hits = []; active = -1;
     const query = input.value.trim().toLowerCase();
+    // 原文本來就是繁體中文的新聞（ticket 171）：原文那一份和譯文同字、而且藏起來了，不搜，結果才不會算兩次
+    const skip = "button, .katex-mathml, .stale-tag, .inline-notes, script, style" + (PR.sameText && PR.sameText() ? ", .en" : "");
     if (query) {
       // Each block is searched as one stream, so queries can span inline formatting.
       for (const block of PR.$$("#paper > .blk, #paper > .paper-head")) {
         const nodes = [], walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
-          acceptNode: (n) => n.parentElement.closest("button, .katex-mathml, .stale-tag, .inline-notes, script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+          acceptNode: (n) => n.parentElement.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
         });
         let text = "";
         for (let node; (node = walker.nextNode());) { nodes.push({ node, start: text.length }); text += node.data; }
@@ -42,7 +44,8 @@
     if (!hits.length) return;
     active = active < 0 ? (step < 0 ? hits.length - 1 : 0) : (active + step + hits.length) % hits.length;
     const hit = hits[active];
-    if (!hit.range.getClientRects().length && PR.readingView() !== "both") PR.setView("both");
+    // 看不到的結果在原文那一份：切到雙語才看得到。同字的新聞沒有雙語，切了只會偷改存下的偏好
+    if (!hit.range.getClientRects().length && PR.readingView() !== "both" && !(PR.sameText && PR.sameText())) PR.setView("both");
     PR.$$("#paper .flash").forEach((el) => el.classList.remove("flash"));
     PR.jumpTo(hit.block.id, { noFlash: true, instant: true });
     paint();

@@ -73,3 +73,49 @@ test("the toggle, the original copy and the paragraph 原文 action are hidden",
   assert.match(css, /body\.same-text #paper \.en \{ display: none !important; \}/);
   assert.match(src("js/reader/actions.js"), /const hasEn = !PR\.sameText\(\) && PR\.hasZh\(b\)/);
 });
+
+// 搜尋（find.js）：同字的新聞不搜藏起來的原文那一份，跳結果也不會偷切成雙語、改掉存下的偏好
+function loadFind(sameText) {
+  const stub = () => ({ textContent: "", disabled: false, value: "", focus() {}, select() {}, blur() {} });
+  const parts = { input: stub(), ".find-count": stub(), "[data-prev]": stub(), "[data-next]": stub(), "[data-close]": stub() };
+  const panel = { hidden: true, innerHTML: "", querySelector: (s) => parts[s], contains: () => true };
+  const text = (data, cls) => ({ data, length: data.length, cls, parentElement: { closest: (sel) => sel.split(",").some((s) => s.trim() === cls) } });
+  const block = { id: "b1", texts: [text("台積電漲停", ".zh"), text("台積電漲停", ".en")] };
+  const calls = [];
+  const PR = {
+    t: (s) => s, el: () => panel, on() {}, $$: (sel) => (sel.includes(".flash") ? [] : [block]),
+    jumpTo: () => {}, readingView: () => "translation", setView: (v) => calls.push(v), sameText: () => sameText,
+  };
+  const document = {
+    body: { append() {} }, addEventListener() {}, activeElement: null, querySelector: () => null,
+    createTreeWalker: (root, what, filter) => {
+      const list = root.texts.filter((n) => filter.acceptNode(n) === 1);
+      let i = 0;
+      return { nextNode: () => list[i++] || null };
+    },
+    createRange: () => {
+      let start = null;
+      return { setStart(n) { start = n; }, setEnd() {}, getClientRects: () => (start.cls === ".en" ? [] : [{}]) };
+    },
+  };
+  vm.runInNewContext(src("js/reader/find.js"), { window: { PR }, document, NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 } });
+  return { parts, calls };
+}
+
+test("find skips the hidden original copy and never switches to bilingual for a Traditional-Chinese original", () => {
+  const { parts, calls } = loadFind(true);
+  parts.input.value = "台積電";
+  parts.input.oninput();
+  assert.strictEqual(parts[".find-count"].textContent, "1 / 1");
+  parts["[data-next]"].onclick();
+  assert.deepStrictEqual(calls, []);
+});
+
+test("find still searches the original copy and shows it for translated news", () => {
+  const { parts, calls } = loadFind(false);
+  parts.input.value = "台積電";
+  parts.input.oninput();
+  assert.strictEqual(parts[".find-count"].textContent, "1 / 2");
+  parts["[data-next]"].onclick();
+  assert.deepStrictEqual(calls, ["both"]);
+});
