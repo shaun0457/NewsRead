@@ -311,7 +311,7 @@ test("news added today but published earlier gets its own section after today's 
   // 2026-11-10 03:05 UTC = 台北 11/10 11:05 發布；2026-11-12 07:30 UTC = 台北 15:30 匯入
   const old = { ...ITEM, id: "old1", title: "較早的範例新聞", at: "2026-11-10T03:05:00+00:00", added_at: "2026-11-12T07:30:00+00:00", importance: "mid" };
   const row = X.rowHtml(old, undefined, null, base(), true);
-  assert.match(row, /<span>發布 11\/10 11:05<\/span><span>今天 15:30 匯入<\/span>/);
+  assert.match(row, /<span>發布 11\/10\s11:05<\/span><span>今天 15:30 匯入<\/span>/);
   assert.doesNotMatch(row, /data-i=/);  // 不參與「顯示更多」的焦點
   assert.match(row, /營收成長 &lt;script&gt;/);  // AI 的看法照樣顯示、照樣跳脫
 
@@ -352,8 +352,8 @@ test("an earlier report merged into today's story shows its publish date, not ju
                    sources: [{ id: "old1", publisher: "範例社", at: "2026-11-11T14:00:00+00:00", time_known: true },
                              { id: "new1", publisher: "轉載社", at: "2026-11-12T00:00:00+00:00", time_known: true }] };
   const html = X.rowHtml(merged, undefined, 0, S);
-  assert.match(html, /<div class="meta"><span data-no-i18n>範例通訊社<\/span><span>發布 11\/11 22:00<\/span>/);
-  assert.match(html, /範例社<\/span><\/a> <span class="muted">發布 11\/11 22:00<\/span>/);
+  assert.match(html, /<div class="meta"><span data-no-i18n>範例通訊社<\/span><span>發布 11\/11\s22:00<\/span>/);
+  assert.match(html, /範例社<\/span><\/a> <span class="muted">發布 11\/11\s22:00<\/span>/);
   assert.match(html, /轉載社<\/span><\/a> <span class="muted">08:00<\/span>/);  // 今天的照舊只寫時間
   assert.match(X.rowHtml({ ...ITEM, at: "2026-11-12T01:00:00+00:00" }, undefined, 0, S), /<span>09:00<\/span>/);
   assert.match(X.rowHtml(merged), /<span>22:00<\/span>/);  // 沒有日期資訊時照舊
