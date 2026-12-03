@@ -249,3 +249,48 @@ test("an empty library welcomes with the news steps, not the paper example", () 
   assert.match(html, /貼一則新聞網址[^]*onclick="PR\.openIngest\(&quot;&quot;\)"/);
   assert.doesNotMatch(html, /arXiv|1706\.03762|Attention Is All You Need|论文/);
 });
+
+// Ticket 156：新聞的清單列和詳情是媒體、時間，不是作者、年份、出處、DOI
+test("news rows and details show outlet and time instead of paper fields", () => {
+  const { PR, node } = setupLibraryEnvironment();
+  const L = PR.lib;
+  PR.newsPublished = (m, short) => (m.time_source && m.time_source !== "unknown" ? (short ? "12/2 22:58" : "2026年12月2日 22:58") : "時間不明");
+  PR.timeSourceLabel = (s) => ({ metadata: "頁面 metadata", rss: "RSS" }[s] || "時間不明");
+  L.items = [
+    { id: "n1", kind: "text", title_zh: "新聞", publisher: "Yahoo News", published_at: "2026-12-02T14:58:00Z", time_source: "metadata", parsed_blocks: 22, added: "2026-12-02T15:13:00Z", authors: "X", year: 2026 },
+    { id: "n2", kind: "text", title_zh: "舊新聞", added: "2026-12-01T00:00:00Z" },
+    { id: "p1", kind: "pdf", title_zh: "論文", authors: "Ada, Bob", year: 2017, venue: "NeurIPS", added: "2026-01-01T00:00:00Z" },
+  ];
+  L.loadStatus = "ready";
+  L.view = "all";
+  L.render();
+  const list = node("#list").innerHTML;
+  assert.match(list, /data-id="n1"[^]*?<div class="t3"><span>Yahoo News<\/span><span>·<\/span><span>12\/2 22:58<\/span>/);
+  assert.match(list, /data-id="n2"[^]*?<div class="t3"><span>時間不明<\/span>/);
+  assert.match(list, /data-id="p1"[^]*?<div class="t3"><span>Ada, Bob<\/span><span>·<\/span><span>2017<\/span><span>·<\/span><span>NeurIPS<\/span>/);
+
+  L.selected = "n1"; PR.renderDetail();
+  let html = node("#detail").innerHTML;
+  assert.match(html, /<span>媒體<\/span><span>Yahoo News<\/span><span>發布<\/span><span>2026年12月2日 22:58（來源：頁面 metadata）<\/span><span>匯入<\/span><span>刚刚<\/span><span>正文<\/span><span>22 段<\/span>/);
+  assert.doesNotMatch(html, /复制引用|data-meta="(authors|year|venue|doi)"/);
+
+  L.selected = "n2"; PR.renderDetail();
+  html = node("#detail").innerHTML;
+  assert.match(html, /<span>媒體<\/span><span>—<\/span><span>發布<\/span><span>時間不明<\/span>/);
+  assert.doesNotMatch(html, /來源：|正文/);
+
+  L.selected = "p1"; PR.renderDetail();
+  html = node("#detail").innerHTML;
+  assert.match(html, /复制引用/);
+  assert.match(html, /data-meta="authors">Ada, Bob/);
+  assert.doesNotMatch(html, /<span>媒體<\/span>/);
+});
+
+test("searching the library matches the outlet name", () => {
+  const { PR } = setupLibraryEnvironment();
+  const L = PR.lib;
+  L.items = [{ id: "n1", kind: "text", title_zh: "台積電", publisher: "三立新聞網" }, { id: "n2", kind: "text", title_zh: "輝達", publisher: "Yahoo" }];
+  L.view = "all";
+  L.q = "三立";
+  assert.deepEqual(L.filtered().map((i) => i.id), ["n1"]);
+});

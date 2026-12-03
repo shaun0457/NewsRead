@@ -137,7 +137,7 @@
     const q = L.q.trim().toLowerCase();
     let list = L.items.filter(view[3]);
     if (L.tag) list = list.filter((i) => !i.archived && (L.inCat ? L.inCat(i, L.tag) : (i.tags || []).includes(L.tag)));
-    if (q) list = list.filter((i) => [i.title_zh, i.title_en, i.authors, i.venue, i.arxiv, i.abstract, (i.tags || []).join(" "), i.year]
+    if (q) list = list.filter((i) => [i.title_zh, i.title_en, i.publisher, i.authors, i.venue, i.arxiv, i.abstract, (i.tags || []).join(" "), i.year]
       .join(" ").toLowerCase().includes(q));
     const key = { opened: (i) => i.last_opened || i.added, added: (i) => i.added, year: (i) => String(i.year || ""), title: (i) => PR.titles(i).main };
     const k = key[L.sort] || key.opened;
@@ -174,7 +174,8 @@
   function rowHtml(i) {
     const tt = PR.titles(i), title = tt.main;
     const sub = tt.sub ? '<div class="t2" lang="' + tt.subLang + '">' + (PR.titleHtml ? PR.titleHtml(tt.sub) : PR.esc(tt.sub)) + "</div>" : "";
-    const bits = [i.authors && PR.esc(i.authors.split(",").slice(0, 3).join(",") + (i.authors.split(",").length > 3 ? PR.t(" 等") : "")), i.year, i.venue || i.arxiv].filter(Boolean);
+    const news = i.kind === "text" && PR.newsPublished;  // 新聞：媒體 · 發布時間（ticket 156）
+    const bits = news ? [i.publisher, PR.newsPublished(i, true)].filter(Boolean) : [i.authors && PR.esc(i.authors.split(",").slice(0, 3).join(",") + (i.authors.split(",").length > 3 ? PR.t(" 等") : "")), i.year, i.venue || i.arxiv].filter(Boolean);
     const tags = (i.tags || []).map((t) => '<span class="chip cat" title="' + PR.esc(PR.catTree ? PR.catTree.label(t) : t) + '">' + PR.icon("folder", "sm") + PR.esc(PR.catTree ? PR.catTree.leaf(t) : t) + "</span>").join("");
     const thumb = i.thumb ? '<div class="thumb" style="background-image:url(' + i.thumb + ')"></div>' : '<div class="thumb blank">' + PR.icon("pdf") + "</div>";
     const notes = i.notes + i.highlights ? '<span class="stat">' + PR.icon("note", "sm") + (i.notes + i.highlights) + (i.open_questions ? " · " + PR.t("{n} 问待答", { n: i.open_questions }) : "") + "</span>" : "";

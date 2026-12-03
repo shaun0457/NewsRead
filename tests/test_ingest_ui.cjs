@@ -289,3 +289,19 @@ test("the link uses the server-checked url, not the page's raw canonical", () =>
   assert.match(html, /href="https:\/\/news\.example\.com\/story-1"/);
   assert.doesNotMatch(html, /other\.example\.net/);
 });
+
+// Ticket 156：資料庫清單列和詳情的發布時間
+test("library publish time: short form for rows, year only when not this year, unknown otherwise", () => {
+  const PR = sourceLinePR();
+  const y = new Date().getFullYear();
+  const thisYear = PR.newsPublished({ published_at: y + "-06-15T12:00:00Z", time_source: "metadata" }, true);
+  assert.doesNotMatch(thisYear, new RegExp(String(y)));
+  assert.match(thisYear, /6\/1[56]/);
+  assert.match(PR.newsPublished({ published_at: "2020-06-15T12:00:00Z", time_source: "rss" }, true), /2020/);
+  assert.match(PR.newsPublished({ published_at: "2020-06-15T12:00:00Z", time_source: "rss" }), /2020/);
+  for (const m of [{}, { published_at: "2020-06-15T12:00:00Z", time_source: "unknown" }, { published_at: "nope", time_source: "metadata" }, null]) {
+    assert.equal(PR.newsPublished(m, true), "時間不明");
+  }
+  assert.equal(PR.timeSourceLabel("rss"), "RSS");
+  assert.equal(PR.timeSourceLabel("whatever"), "時間不明");
+});

@@ -94,6 +94,18 @@
   };
   const TIME_SOURCE = { metadata: () => PR.t("頁面 metadata"), user: () => PR.t("使用者輸入"), rss: () => "RSS", unknown: () => PR.t("時間不明") };
   const readHref = (id) => "/read/" + encodeURIComponent(id);
+  /* 資料庫清單列和詳情的發布時間（ticket 156），回純文字（呼叫端要 escape）。沒有可信時間就是「時間不明」；
+     short：清單列用「12/2 22:58」，不是今年才加年份 */
+  PR.newsPublished = function (m, short) {
+    const d = m && m.published_at && m.time_source !== "unknown" ? new Date(m.published_at) : null;
+    if (!d || isNaN(d)) return PR.t("時間不明");
+    const loc = PR.lang === "en" ? "en" : "zh-TW";
+    if (!short) return d.toLocaleString(loc, { dateStyle: "medium", timeStyle: "short" });
+    const opt = { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+    if (d.getFullYear() !== new Date().getFullYear()) opt.year = "numeric";
+    return d.toLocaleString(loc, opt);
+  };
+  PR.timeSourceLabel = (s) => (TIME_SOURCE[s] || TIME_SOURCE.unknown)();
 
   /* 閱讀頁標題下的來源行（Mockup A）：媒體 · 發布時間（來源）· 抓取時間 · 原始連結。
      只給匯入的新聞（meta 有 time_source）；論文沒有這些欄位，回空字串。原始連結只收 http(s)。

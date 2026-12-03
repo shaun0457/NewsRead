@@ -46,6 +46,18 @@ class TextItemTest(unittest.TestCase):
         self.assertEqual(paper["translation"]["en_pages"], [1, 2, 3])
         self.assertEqual(self.lib.summary(ws)["kind"], "text")
 
+    def test_summary_carries_outlet_and_times(self):
+        """資料庫清單列和詳情用的媒體、發布時間、時間來源、抓取時間（ticket 156）。"""
+        meta = {"publisher": "Yahoo News", "published_at": "2026-12-02T18:30:04+00:00", "time_source": "metadata"}
+        ws, _ = textitem.create(self.lib, ARTICLE, title="Chips", url="https://news.example.com/a", meta=meta)
+        s = self.lib.summary(ws)
+        self.assertEqual((s["publisher"], s["published_at"], s["time_source"]), ("Yahoo News", "2026-12-02T18:30:04+00:00", "metadata"))
+        self.assertTrue(s["fetched_at"])
+        self.assertEqual(s["parsed_blocks"], 3)
+        bare, _ = textitem.create(self.lib, "Only one paragraph here.")
+        b = self.lib.summary(bare)
+        self.assertEqual((b["publisher"], b["published_at"], b["time_source"]), ("", "", ""))
+
     def test_reimport_keeps_ids(self):
         ws, _ = textitem.create(self.lib, ARTICLE)
         ids = [b["id"] for b in self.paper(ws)["blocks"]]

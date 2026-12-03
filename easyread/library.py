@@ -62,6 +62,9 @@ class Library:
             "authors": meta.get("authors", ""), "affiliation": meta.get("affiliation", ""),
             "year": meta.get("year") or _year(meta.get("date", "")), "date": meta.get("date", ""),
             "venue": meta.get("venue", ""), "arxiv": meta.get("arxiv", ""), "url": _link(meta), "doi": meta.get("doi", ""),
+            # 新聞（kind = text）的媒體和時間：資料庫清單列和詳情用（ticket 156）；論文沒有，給空字串
+            "publisher": meta.get("publisher", ""), "published_at": meta.get("published_at") or "",
+            "time_source": meta.get("time_source", ""), "fetched_at": meta.get("fetched_at", ""),
             "pages": meta.get("page_count", 0), "done_pages": len(tr.get("done_pages", [])), "en_pages": len(tr.get("en_pages", [])),
             "todo": _todo(meta.get("page_count", 0), tr),
             "parsed_blocks": len(paper.get("blocks") or []),
