@@ -29,8 +29,11 @@ class I18nSettingsTest(unittest.TestCase):
         self.assertIn("移出标签列时自动收合，鼠标移至顶部边缘时滑出，提供更开阔的阅读视野", payload)
 
     def test_brand_mark_has_explicit_dimensions(self):
+        # 資料庫頂欄的 N 標誌是文字方塊（ticket 173）：尺寸寫死在 CSS，載入時不會跳版面
         lib_html = Path("easyread/web/library.html").read_text(encoding="utf-8")
-        self.assertIn('class="mark" src="/web/paperread-mark.png" width="26" height="26"', lib_html)
+        self.assertIn('<span class="mark" aria-hidden="true">N</span>', lib_html)
+        css = Path("easyread/web/css/library.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.topbar \.brand \.mark \{ width: 22px; height: 22px;")
 
 if __name__ == "__main__":
     unittest.main()

@@ -51,7 +51,10 @@ class RenameTest(unittest.TestCase):
 
     def test_library_page_shows_the_newsread_brand_and_news_wording(self):  # ticket 142
         html = (ROOT / "easyread/web/library.html").read_text(encoding="utf-8")
-        self.assertIn("<span>News<b>Read</b></span>", html)
+        # 和其他新聞頁一樣是 N 標誌加 NewsRead（ticket 173，照核准的 mockup）
+        self.assertIn('<span class="mark" aria-hidden="true">N</span><span class="word">NewsRead</span>', html)
+        self.assertNotIn("paperread-mark.png\" width", html)
+        self.assertIn('<a class="brand" href="/" aria-label="NewsRead">', html)  # 窄螢幕字標藏起來時，連結仍然有名字
         self.assertNotIn("Paper<b>Read</b>", html)
         self.assertIn('<h1 id="viewTitle">全部資料</h1>', html)  # i18n-ok 測試資料
         # 歡迎畫面、匯入論文按鈕等資料庫首頁改版（Mockup 確認後）；引用格式本來就是論文用語

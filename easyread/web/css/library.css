@@ -13,7 +13,7 @@
 }
 @media (max-width: 960px) {
   .topbar { gap: 8px; }
-  .topbar .brand span { display: none; }
+  .topbar .brand .word { display: none; }
   .topbar .nav a { padding: 6px 8px; }
 }
 @media (max-width: 760px) { .topbar .nav { display: none; } }
@@ -325,3 +325,5 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* 换界面语言时整页重新加载：新旧两页淡入淡出，不白闪（只在文献库页之间生效） */
 @view-transition { navigation: auto; }
+/* 頂欄的 N 標誌：和其他新聞頁（newsread.css 的 .brand .mark）同一個樣子（ticket 173，照核准的 mockup） */
+.topbar .brand .mark { width: 22px; height: 22px; max-width: none; max-height: none; border-radius: 6px; background: var(--ink); color: var(--bg); display: grid; place-items: center; font: 700 12px/1 var(--serif-en); }
