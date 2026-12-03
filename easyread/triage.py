@@ -45,6 +45,7 @@ SIGNAL_RELATIONS = ("strengthens", "weakens", "bull", "bear", "neutral")
 CONFIDENCE = ("low", "mid", "high")
 # 主題（資料庫側欄的「自動分類」，ticket 176）：每則一個。只是內容的類別，沒有方向、重要度、跟論點的關係，
 # 所以顯示主題不算揭露 AI 的看法（同規格「補判前的整理」的規則）
+TOPICS_TIMEOUT = 2.0      # 資料庫清單讀主題最多等鎖幾秒：等不到就先不顯示自動分類
 TOPICS = ("markets", "company", "industry", "policy", "macro", "deals", "personal", "other")
 TOPIC_LABELS = {"市場行情": "markets", "公司與財報": "company", "產業與科技": "industry", "政策與政治": "policy",  # i18n-ok
                 "總經與利率": "macro", "併購與資金": "deals", "理財與生活": "personal", "其他": "other"}  # i18n-ok
@@ -621,18 +622,23 @@ def store(app, create: bool = True) -> Store | None:
 
 def topics(app) -> dict[str, str]:
     """每則資料最新一次分類的主題 {資料 id: 代號}，給資料庫側欄的「自動分類」。沒有主題（舊版分類、AI 給錯）的不列。
-    資料庫還沒建或讀不出來時回空的：側欄只是少了自動分類，資料庫照常能用。"""
-    s = store(app, create=False)
-    if s is None:
+    資料庫還沒建或讀不出來（壞掉、被鎖住）時回空的：側欄只是少了自動分類，資料庫清單照常能用。
+    用一條讀完就關的連線，不建檔、不跑 schema、不留著共用的 store：清單每次都會叫這裡，資料庫壞掉時也不能拖垮它。"""
+    path = Path(getattr(app, "ledger_path", None) or ledger.default_path())
+    if not path.exists():
         return {}
+    db = None
     try:
-        with s.index.read() as db:
-            rows = db.execute("SELECT item_id, json_extract(body, '$.topic') AS topic FROM triage_results "
-                              "WHERE seq IN (SELECT MAX(seq) FROM triage_results GROUP BY item_id)").fetchall()
+        db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=rw", uri=True, timeout=TOPICS_TIMEOUT)
+        rows = db.execute("SELECT item_id, json_extract(body, '$.topic') FROM triage_results "
+                          "WHERE seq IN (SELECT MAX(seq) FROM triage_results GROUP BY item_id)").fetchall()
     except sqlite3.Error as e:
         log.warning("讀主題失敗 %s", type(e).__name__)
         return {}
-    return {r["item_id"]: r["topic"] for r in rows if r["topic"] in TOPICS}
+    finally:
+        if db is not None:
+            db.close()
+    return {item_id: topic for item_id, topic in rows if topic in TOPICS}
 
 
 def enqueue(app, item_id: str, content_hash: str) -> bool:

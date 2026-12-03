@@ -522,9 +522,48 @@ class TriageTest(Base):
         self.assertEqual(triage.topics(app), {})
         self.assertFalse(app.ledger_path.exists())
 
-    def test_topics_survive_a_database_error(self):
-        with mock.patch.object(self.index, "read", side_effect=sqlite3.OperationalError("locked")):
+    def test_topics_survive_a_corrupt_database(self):
+        path = Path(self.tmp.name) / "broken" / "newsread.sqlite3"
+        path.parent.mkdir()
+        path.write_bytes(b"not a database" * 100)
+        self.assertEqual(triage.topics(types.SimpleNamespace(ledger_path=path)), {})
+        self.assertNotIn(path, triage._STORES)  # 不留共用的 store（Windows 上會一直佔著檔案）
+
+    def test_topics_give_up_on_a_lock_after_the_timeout(self):
+        item = self.add(self.recent())
+        self.triage_round(self.answer(topic="macro"))
+        self.assertEqual(triage.topics(self.app), {item: "macro"})
+        holder = sqlite3.connect(self.app.ledger_path, isolation_level=None)
+        self.addCleanup(holder.close)
+        holder.execute("PRAGMA locking_mode=EXCLUSIVE")  # WAL 下一般的寫鎖擋不住讀；這個才擋得住
+        holder.execute("BEGIN EXCLUSIVE")
+        try:
+            with mock.patch.object(triage, "TOPICS_TIMEOUT", 0.2):
+                started = datetime.now()
+                self.assertEqual(triage.topics(self.app), {})
+                self.assertLess((datetime.now() - started).total_seconds(), 5)
+        finally:
+            holder.execute("ROLLBACK")
+
+    def test_topics_close_their_connection_on_success_and_failure(self):
+        self.add(self.recent())
+        self.triage_round(self.answer(topic="deals"))
+        real = sqlite3.connect
+        opened = []
+
+        def tracking(*a, **kw):
+            conn = mock.MagicMock(wraps=real(*a, **kw))
+            opened.append(conn)
+            return conn
+        with mock.patch.object(triage.sqlite3, "connect", side_effect=tracking):
+            self.assertEqual(list(triage.topics(self.app).values()), ["deals"])
+        self.assertEqual(len(opened), 1)
+        opened[0].close.assert_called_once()
+        fail = mock.MagicMock()
+        fail.execute.side_effect = sqlite3.OperationalError("disk I/O error")
+        with mock.patch.object(triage.sqlite3, "connect", return_value=fail):
             self.assertEqual(triage.topics(self.app), {})
+        fail.close.assert_called_once()
 
     def test_results_are_append_only(self):
         self.add(self.recent())
