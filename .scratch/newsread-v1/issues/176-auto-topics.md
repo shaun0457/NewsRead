@@ -4,7 +4,7 @@
 
 **Blocked by:** 無（mockup 2026-12-03 核准）
 
-**Status:** in-review
+**Status:** done（#179 後端、#181 畫面）
 
 主題：市場行情 `markets`、公司與財報 `company`、產業與科技 `industry`、政策與政治 `policy`、總經與利率 `macro`、併購與資金 `deals`、理財與生活 `personal`、其他 `other`；沒有的算「未分類」。
 
