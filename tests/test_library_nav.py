@@ -43,6 +43,18 @@ def test_library_nav_collapses_duplicates_first():
     assert re.search(r"\.topbar \.search input \{[^}]*min-width: 0;", css)
 
 
+def test_narrow_library_header_hides_the_wordmark_but_keeps_the_n_mark():  # ticket 173
+    css = (WEB / "css" / "library.css").read_text(encoding="utf-8")
+    mid = re.search(r"@media \(max-width: 960px\) \{(.*?)\n\}", css, re.S).group(1)
+    rules = re.sub(r"/\*.*?\*/", "", mid, flags=re.S)
+    hidden = [sel for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", rules) if "display: none" in body]
+    brand = [s.strip() for sel in hidden for s in sel.split(",") if ".brand" in s]
+    # 只藏字標；選到 span 或 .mark 會把 N 標誌一起藏掉，頂欄的連結就空了
+    assert brand == [".topbar .brand .word"], brand
+    html = (WEB / "library.html").read_text(encoding="utf-8")
+    assert '<span class="mark" aria-hidden="true">N</span><span class="word">NewsRead</span>' in html
+
+
 def test_import_button_keeps_a_name_when_only_the_icon_shows():
     html = (WEB / "library.html").read_text(encoding="utf-8")
     assert '<button class="btn accent" id="importBtn" aria-label="匯入 PDF" title="匯入 PDF">' in html
