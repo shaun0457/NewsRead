@@ -8,7 +8,7 @@
    匯入文字和 / 提示，再收品牌字、縮間距 */
 @media (max-width: 1320px) {
   .topbar .nav a[href="/usage"], .topbar .nav a[href="/settings"] { display: none; }
-  .topbar .engine-chip:not(.bad) { display: none; }
+  .topbar #engineChip:not(.bad) { display: none; }  /* 只收 AI 膠囊；更新提示也用 .engine-chip，不能一起收 */
   .topbar .search kbd, #importBtn span { display: none; }
 }
 @media (max-width: 960px) {

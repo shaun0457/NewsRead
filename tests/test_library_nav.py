@@ -35,6 +35,10 @@ def test_library_nav_collapses_duplicates_first():
     assert '.topbar .nav a[href="/usage"], .topbar .nav a[href="/settings"] { display: none; }' in mid
     assert 'href="/today"' not in mid and 'href="/entities"' not in mid
     assert "@media (max-width: 760px) { .topbar .nav { display: none; } }" in css
+    # 只收 AI 膠囊：更新提示（update.js 的 engine-chip update-chip）在窄螢幕也要看得到
+    assert "#engineChip:not(.bad) { display: none; }" in mid
+    rules = re.sub(r"/\*.*?\*/", "", mid, flags=re.S)
+    assert not re.search(r"\.engine-chip[^{]*\{[^}]*display: none", rules)
     # 搜尋框裡的 input 不能撐出框外蓋到右邊的按鈕
     assert re.search(r"\.topbar \.search input \{[^}]*min-width: 0;", css)
 
