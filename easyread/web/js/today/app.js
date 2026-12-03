@@ -155,8 +155,11 @@ window.PR = window.PR || {};
       .map((e) => `<span class="chip entity" data-no-i18n>${esc(e.name || e.id)}</span>`).join("");
     const top = item.top ? `<span class="chip ai">${esc(tx.ai)}${esc(label(tx.relations, item.top.relation))}·${esc(label(tx.confidence, item.top.confidence))}</span>` : "";
     const at = index == null ? "" : ` data-i="${Number(index)}"`;
+    // 主標題和資料庫一樣挑：英文新聞翻好後中文在上、原文在下（ticket 161）；副標題和主標題一樣就不顯示
+    const tt = PR.titles && (item.title_zh || item.title_en) ? PR.titles(item) : { main: item.title, sub: "" };
+    const sub = tt.sub && tt.sub !== tt.main ? `<div class="t-sub" lang="${esc(tt.subLang || "")}" data-no-i18n>${esc(tt.sub)}</div>` : "";
     return `<article class="story"${at}><div class="aside">${badge(item.importance, tx)}</div>`
-      + `<div class="t"><a href="${esc(readerHref(item.id))}" data-no-i18n>${esc(item.title)}</a></div>`
+      + `<div class="t"><a href="${esc(readerHref(item.id))}" data-no-i18n>${esc(tt.main)}</a>${sub}</div>`
       + `<div class="meta">${meta}</div>${sourcesHtml(item, tx)}${why}`
       + (ents || top ? `<div class="ents">${ents}${top}</div>` : "") + detailHtml(item, tx) + `</article>`;
   }

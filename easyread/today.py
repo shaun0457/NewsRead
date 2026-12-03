@@ -175,7 +175,10 @@ def _item(lib, item_id: str) -> dict | None:
         shown.update({k: v for k, v in override.items() if v})
     return {"at": at, "time_known": known, "title": str(shown.get("title_en") or shown.get("title_zh") or item_id),
             "publisher": str(shown.get("publisher") or ""), "published_at": published if known else "",
-            "url": meta.get("source_url") or "", "preview_only": bool(meta.get("preview_only"))}
+            "url": meta.get("source_url") or "", "preview_only": bool(meta.get("preview_only")),
+            # 頁面照資料庫的規則挑主標題（翻好的中文在上、原文在下，ticket 161）
+            "title_zh": str(shown.get("title_zh") or ""), "title_en": str(shown.get("title_en") or ""),
+            "target": str(shown.get("target") or "")}
 
 
 def _results(s, ids: list[str]) -> dict[str, dict]:
@@ -297,7 +300,7 @@ def build(app, query: dict, engine=None) -> dict:
     items = []
     for item in shown:
         result = item["result"]
-        row = {k: item[k] for k in ("id", "title", "publisher", "published_at", "time_known", "url", "preview_only", "state", "importance")}
+        row = {k: item[k] for k in ("id", "title", "title_zh", "title_en", "target", "publisher", "published_at", "time_known", "url", "preview_only", "state", "importance")}
         row["at"] = ledger.iso(item["at"])
         row["reader_url"] = f"/read/{item['id']}"
         row["sources"] = [{"id": m["id"], "publisher": m["publisher"], "at": ledger.iso(m["at"]), "time_known": m["time_known"],

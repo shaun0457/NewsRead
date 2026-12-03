@@ -198,6 +198,16 @@ class TodayTest(TodayBase):
         row = self.build()["items"][0]
         self.assertEqual((row["id"], row["title"], row["publisher"]), (item, "使用者改的標題", "使用者改的來源"))
 
+    def test_rows_carry_translated_and_original_titles(self):
+        """頁面用 title_zh、title_en、target 挑主副標題（ticket 161）；使用者改的中文標題優先。"""
+        item = self.item("high", title="Chips rally on strong demand")
+        ws = self.app.lib.ws(item)
+        ws.update("paper", lambda p: p["meta"].update(title_zh="晶片股因需求強勁上漲", target="zh-TW"))
+        row = self.build()["items"][0]
+        self.assertEqual((row["title_zh"], row["title_en"], row["target"]), ("晶片股因需求強勁上漲", "Chips rally on strong demand", "zh-TW"))
+        ws.patch_item({"meta_override": {"title_zh": "使用者改的中文標題"}})
+        self.assertEqual(self.build()["items"][0]["title_zh"], "使用者改的中文標題")
+
     def test_sql_chunks_cover_every_item(self):
         items = {self.item("high", hours=h) for h in (1, 2, 3)}
         with mock.patch.object(today, "CHUNK", 1):

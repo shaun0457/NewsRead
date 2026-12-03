@@ -25,6 +25,8 @@ h2.section-title { font-size: 13px; }
 .story .aside { grid-row: span 5; padding-top: 3px; }
 .story .t { font-family: var(--serif-zh); font-size: 17px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
 .story .t a { color: var(--ink); }
+.story .t-sub { font: italic 13.5px/1.5 var(--serif-en); font-weight: 400; color: var(--ink-2); }  /* 原文標題（ticket 161） */
+.story .t-sub:not([lang="en"]) { font-style: normal; font-family: var(--serif-zh); }
 .story .meta { font-size: 12.5px; color: var(--ink-3); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .story .why { font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; }
 .story .why b { color: var(--accent); font-weight: 600; }

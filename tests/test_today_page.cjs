@@ -285,3 +285,20 @@ test("one event from several sites shows a folded list of its sources (ticket 20
   assert.equal(X.sourcesHtml(ITEM), "");
   assert.doesNotMatch(X.rowHtml(ITEM), /class="sources"/);
 });
+
+// Ticket 161：英文新聞翻好後主標題是中文、原文在下面，挑法和資料庫一樣（PR.titles）
+test("translated English news shows the Chinese title with the original below", () => {
+  const util = { PR: { lang: "zh-TW", t: (s) => s } };
+  const uctx = { window: util, document: { addEventListener() {}, documentElement: { lang: "zh-TW" } }, localStorage: { getItem() { return null; }, setItem() {} }, navigator: {}, location: { pathname: "/today", search: "" } };
+  try { vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../easyread/web/js/common/util.js"), "utf8"), uctx); } catch (e) { /* 只要 PR.titles */ }
+  assert.equal(typeof util.PR.titles, "function");
+  const T = load({ titles: util.PR.titles });
+  const en = { ...ITEM, title: "Chips rally", title_en: "Chips rally", title_zh: "晶片股上漲", target: "zh-TW" };
+  let html = T.rowHtml(en);
+  assert.match(html, /data-no-i18n>晶片股上漲<\/a><div class="t-sub" lang="en" data-no-i18n>Chips rally<\/div><\/div>/);
+  html = T.rowHtml({ ...ITEM, title: "台積電大漲", title_en: "台積電大漲", title_zh: "台積電大漲", target: "zh-TW" });
+  assert.match(html, /data-no-i18n>台積電大漲<\/a><\/div>/);
+  html = T.rowHtml({ ...ITEM, title: "Untranslated", title_en: "Untranslated", title_zh: "", target: "zh-TW" });
+  assert.match(html, /data-no-i18n>Untranslated<\/a><\/div>/);
+  assert.match(T.rowHtml({ ...en, title_en: "<i>x</i>" }), /&lt;i&gt;x&lt;\/i&gt;/);
+});
