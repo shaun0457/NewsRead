@@ -3314,5 +3314,14 @@
   "已把 {n} 則放進「{name}」": "Added {n} items to “{name}”",
   "發布 {time}（來源：{src}）": "Published {time} (source: {src})",
   "抓取 {time}": "Fetched {time}",
-  "開啟原文": "Open original"
+  "開啟原文": "Open original",
+  "匯入 PDF": "Import PDF",
+  "把散在各處的市場新聞，讀成看得懂的故事": "Turn scattered market news into stories you can follow",
+  "貼新聞網址進來，英文自動翻成中文；AI 標出跟你追蹤的公司、題材有沒有關、重不重要、為什麼。": "Paste a news link; English is translated automatically, and AI marks whether it touches the companies and topics you follow, how much it matters, and why.",
+  "選一個 AI": "Choose an AI",
+  "加你關心的公司或題材": "Add companies or topics you follow",
+  "例如 台積電、NVIDIA、AI 伺服器；AI 用它判斷新聞跟你有沒有關": "For example TSMC, NVIDIA, AI servers; AI uses them to judge whether a story matters to you",
+  "貼一則新聞網址": "Paste a news link",
+  "任何頁面按 Ctrl+V 也可以；之後到「今日新聞」看重點": "Ctrl+V works on any page; then see the highlights in Today",
+  "貼網址": "Paste link"
 }

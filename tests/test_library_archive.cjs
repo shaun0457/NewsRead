@@ -232,3 +232,20 @@ test("a news item that failed to load still offers its original article", () => 
   L.selected = "n1"; PR.renderDetail();
   assert.match(node("#detail").innerHTML, /<p class="err">壞掉了<\/p><a class="btn line" href="https:\/\/news\.example\.com\/a-1"/);
 });
+
+// Ticket 153：空資料庫的歡迎畫面是新聞版（mockup「第一次打開」）
+test("an empty library welcomes with the news steps, not the paper example", () => {
+  const { PR, node } = setupLibraryEnvironment();
+  const L = PR.lib;
+  L.items = [];
+  L.loadStatus = "ready";
+  L.engineReady = true;
+  L.engineLabel = "Claude Code";
+  L.render();
+  const html = node("#list").innerHTML;
+  assert.match(html, /把散在各處的市場新聞，讀成看得懂的故事/);
+  assert.match(html, /選一個 AI[^]*已就绪：Claude Code/);
+  assert.match(html, /加你關心的公司或題材[^]*href="\/entities">新增追蹤對象<\/a>/);
+  assert.match(html, /貼一則新聞網址[^]*onclick="PR\.openIngest\(&quot;&quot;\)"/);
+  assert.doesNotMatch(html, /arXiv|1706\.03762|Attention Is All You Need|论文/);
+});

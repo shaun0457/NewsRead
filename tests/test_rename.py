@@ -55,7 +55,7 @@ class RenameTest(unittest.TestCase):
         self.assertNotIn("Paper<b>Read</b>", html)
         self.assertIn('<h1 id="viewTitle">全部資料</h1>', html)  # i18n-ok 測試資料
         # 歡迎畫面、匯入論文按鈕等資料庫首頁改版（Mockup 確認後）；引用格式本來就是論文用語
-        later = {"导入论文", "把英文论文，读成舒服的中文", "没有现成的论文？试试", "GB/T 7714 · 中文论文、学位论文", "APA · 英文论文常用"}  # i18n-ok 測試資料
+        later = {"GB/T 7714 · 中文论文、学位论文", "APA · 英文论文常用"}  # i18n-ok 測試資料
         for rel in ("app.js", "detail.js", "batch.js"):
             js = (ROOT / "easyread/web/js/library" / rel).read_text(encoding="utf-8")
             keys = set(re.findall(r'PR\.t\("([^"]*)"', js))

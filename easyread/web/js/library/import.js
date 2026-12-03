@@ -25,7 +25,7 @@
     const off = L.engine === "none";
     const after = off ? "none" : p.after;
     dlg.querySelector(".dialog").innerHTML =
-      "<h2>" + PR.t("导入论文") + "</h2>" +
+      "<h2>" + PR.t("匯入 PDF") + "</h2>" +
       '<div class="dropzone" id="pick">' + PR.icon("upload") + '<div class="big">' + PR.t("选择 PDF，或拖到这里") + '</div><div class="hint">' + PR.t("可以一次选多个；同一个文件不会重复导入") + "</div></div>" +
       '<div class="or">' + PR.t("或者") + "</div>" +
       '<label class="field"><span>' + PR.t("链接、arXiv 编号、DOI 或论文标题") + '</span><div class="inline"><input class="input" id="arxivRef" placeholder="' + PR.t("2411.00640 · 10.18653/v1/N19-1423 · 论文网页链接 · 论文标题") + '">' +

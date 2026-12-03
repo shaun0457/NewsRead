@@ -5,7 +5,7 @@
   const prefs = PR.ls.get("easyread-prefs", {});
   PR.applyTheme(prefs.theme);
 
-  PR.$("#importBtn").innerHTML = PR.icon("plus", "sm") + "<span>" + PR.t("导入论文") + "</span>";
+  PR.$("#importBtn").innerHTML = PR.icon("plus", "sm") + "<span>" + PR.t("匯入 PDF") + "</span>";
   const helpBtn = PR.$("#helpBtn");
   if (helpBtn) {
     helpBtn.innerHTML = PR.icon("question");
@@ -210,14 +210,15 @@
     if (!L.items.length && L.loadStatus !== "ready") return '<div class="empty-state" role="status">' + loadHtml() + "</div>";
     if (L.items.length) return '<div class="empty-state"><div class="big">' + PR.t("沒有符合條件的資料") + "</div>" + PR.t("换个关键词或筛选试试。") + "</div>";
     const ok = L.engineReady;
-    return '<div class="welcome">' + PR.logo("hero") + "<h2>" + PR.t("把英文论文，读成舒服的中文") + "</h2>" +
-      '<p class="sub">' + PR.t("导入 PDF，后台逐页翻译；公式、表格照原文排好，随时对照原文，边读边划线、记笔记、提问。") + "</p>" +
+    // 新聞版歡迎畫面（ticket 153，資料庫首頁改版 mockup「第一次打開」）
+    return '<div class="welcome">' + PR.logo("hero") + "<h2>" + PR.t("把散在各處的市場新聞，讀成看得懂的故事") + "</h2>" +
+      '<p class="sub">' + PR.t("貼新聞網址進來，英文自動翻成中文；AI 標出跟你追蹤的公司、題材有沒有關、重不重要、為什麼。") + "</p>" +
       '<ol class="steps">' +
-      '<li class="' + (ok ? "done" : "") + '"><b>' + PR.t("选一个翻译引擎") + "</b><span>" + (ok === undefined ? '<span class="spin"></span> ' + PR.t("正在检测本机…") : ok ? PR.t("已就绪：{name}", { name: PR.esc(L.engineLabel) }) : PR.t("当前引擎还不能用，{hint}", { hint: L.engineHint || PR.t("去设置里选一个") })) + '</span><button class="btn sm ' + (ok ? "line" : "accent") + '" onclick="PR.openSettings()">' + (ok ? PR.t("换一个") : PR.t("去设置")) + "</button></li>" +
-      "<li><b>" + PR.t("导入论文") + "</b><span>" + PR.t("拖进 PDF、粘贴 arXiv 链接，或者直接在这个页面按 Ctrl+V") + "</span>" +
-      '<button class="btn sm accent" onclick="PR.openImport()">' + PR.icon("plus", "sm") + PR.t("导入") + "</button></li>" +
-      '<li><b>' + PR.t("开始读") + "</b><span>" + PR.t("点段落出操作条，选中文字能划线、写笔记、提问；按 <kbd>?</kbd> 看快捷键") + "</span></li></ol>" +
-      '<p class="try">' + PR.t("没有现成的论文？试试") + ' <button class="linkish" onclick="PR.importRef(&quot;1706.03762&quot;)">Attention Is All You Need</button></p></div>';
+      '<li class="' + (ok ? "done" : "") + '"><b>' + PR.t("選一個 AI") + "</b><span>" + (ok === undefined ? '<span class="spin"></span> ' + PR.t("正在检测本机…") : ok ? PR.t("已就绪：{name}", { name: PR.esc(L.engineLabel) }) : PR.t("当前引擎还不能用，{hint}", { hint: L.engineHint || PR.t("去设置里选一个") })) + '</span><button class="btn sm ' + (ok ? "line" : "accent") + '" onclick="PR.openSettings()">' + (ok ? PR.t("换一个") : PR.t("去设置")) + "</button></li>" +
+      "<li><b>" + PR.t("加你關心的公司或題材") + "</b><span>" + PR.t("例如 台積電、NVIDIA、AI 伺服器；AI 用它判斷新聞跟你有沒有關") + "</span>" +
+      '<a class="btn sm ' + (ok ? "accent" : "line") + '" href="/entities">' + PR.t("新增追蹤對象") + "</a></li>" +
+      "<li><b>" + PR.t("貼一則新聞網址") + "</b><span>" + PR.t("任何頁面按 Ctrl+V 也可以；之後到「今日新聞」看重點") + "</span>" +
+      '<button class="btn sm line" onclick="PR.openIngest(&quot;&quot;)">' + PR.icon("plus", "sm") + PR.t("貼網址") + "</button></li></ol></div>";
   }
 
   /* 顶栏上的引擎状态：一眼看出现在用什么翻译、能不能用 */
