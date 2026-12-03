@@ -157,17 +157,18 @@
   L.jobLine = function (i) {
     if (i.load_error) return '<span class="stat err">' + PR.t("数据文件无法读取") + "</span>";
     const j = i.job;
+    const seg = i.kind === "text";  // 新聞一段算一個翻譯單位，寫「段」不寫「頁」（ticket 159）
     if (j && j.state === "confirm") return '<span class="stat">' + PR.t("等你确认") + "</span>";
     if (j && j.state === "waiting" && PR.quotaGuard) return '<span class="stat wait" title="' + PR.esc(PR.quotaGuard.waitText(j)) + '">' + PR.esc(PR.quotaGuard.waitLabel(j)) + "</span>";
     if (j && ["queued", "running"].includes(j.state)) {
-      const pct = j.total ? " " + PR.t("{done}/{total} 页", { done: j.done, total: j.total }) : "";
+      const pct = j.total ? " " + (seg ? PR.t("{done}/{total} 段", { done: j.done, total: j.total }) : PR.t("{done}/{total} 页", { done: j.done, total: j.total })) : "";
       return '<span class="stat job"><span class="spin"></span>' + PR.esc(j.state === "queued" ? PR.t("排队中") : (j.message || PR.t("处理中"))) + pct + "</span>";
     }
     if (j && j.state === "error") return '<span class="stat err">' + (j.read ? PR.t("整理原文出错") : PR.t("翻译出错")) + "</span>";
-    if (j && j.state === "partial") return '<span class="stat err">' + (j.read ? PR.t("{n} 页没整理成功", { n: Object.keys(j.failed || {}).length }) : PR.t("{n} 页没译成功", { n: Object.keys(j.failed || {}).length })) + "</span>";
+    if (j && j.state === "partial") return '<span class="stat err">' + (j.read ? (seg ? PR.t("{n} 段没整理成功", { n: Object.keys(j.failed || {}).length }) : PR.t("{n} 页没整理成功", { n: Object.keys(j.failed || {}).length })) : (seg ? PR.t("{n} 段没译成功", { n: Object.keys(j.failed || {}).length }) : PR.t("{n} 页没译成功", { n: Object.keys(j.failed || {}).length }))) + "</span>";
     const tr = i.done_pages - (i.en_pages || 0);
     if (i.en_pages && !tr) return '<span class="stat">' + PR.t("英文原文") + "</span>";
-    if (i.pages && tr < i.pages) return '<span class="stat">' + PR.t("已译 {done}/{total} 页", { done: tr, total: i.pages }) + "</span>";
+    if (i.pages && tr < i.pages) return '<span class="stat">' + (seg ? PR.t("已译 {done}/{total} 段", { done: tr, total: i.pages }) : PR.t("已译 {done}/{total} 页", { done: tr, total: i.pages })) + "</span>";
     return "";
   };
 

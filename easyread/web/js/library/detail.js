@@ -20,19 +20,20 @@
   function jobHtml(i) {
     const j = i.job || {};
     if (j.state === "confirm") return PR.pageCapHtml(j);
+    const seg = i.kind === "text";  // 新聞一段算一個翻譯單位，寫「段」不寫「頁」（ticket 159）
     const running = ["queued", "running"].includes(j.state);
     const pct = j.total ? Math.round((j.done / j.total) * 100) : 0;
     let h = '<div class="jobbox">';
     if (running) {
-      h += '<div><span class="spin"></span> ' + PR.esc(j.message || PR.t("处理中")) + (j.total ? PR.t("（{done}/{total} 页）", { done: j.done, total: j.total }) : "") + "</div>" +
+      h += '<div><span class="spin"></span> ' + PR.esc(j.message || PR.t("处理中")) + (j.total ? (seg ? PR.t("（{done}/{total} 段）", { done: j.done, total: j.total }) : PR.t("（{done}/{total} 页）", { done: j.done, total: j.total })) : "") + "</div>" +
         (PR.usageShort(j.usage) ? '<div class="hint">' + PR.esc(PR.usageShort(j.usage)) + "</div>" : "") +
         '<div class="bar"><i style="width:' + pct + '%"></i></div><div class="row2"><button class="btn sm line" data-d="cancel">' + PR.t("取消") + "</button>" +
         '<button class="btn sm" data-d="read">' + PR.t("边译边读") + "</button></div>";
     } else {
       const full = i.pages && i.done_pages >= i.pages;
       const en = i.en_pages || 0, read = en > 0 || j.read;  // 只读原文：整理成英文块，没翻译
-      h += read ? "<div>" + PR.t("英文原文：{done} / {total} 页", { done: i.done_pages, total: i.pages }) + (full ? PR.t(" · 全文") : "") + (i.done_pages - en ? PR.t(" · 其中 {n} 页已译", { n: i.done_pages - en }) : "") + "</div>"
-        : "<div>" + PR.t("译文：{s}", { s: i.pages ? PR.t("{done} / {total} 页", { done: i.done_pages, total: i.pages }) : PR.t("尚未处理") }) + (full ? PR.t(" · 全文") : "") + "</div>";
+      h += read ? "<div>" + (seg ? PR.t("英文原文：{done} / {total} 段", { done: i.done_pages, total: i.pages }) : PR.t("英文原文：{done} / {total} 页", { done: i.done_pages, total: i.pages })) + (full ? PR.t(" · 全文") : "") + (i.done_pages - en ? (seg ? PR.t(" · 其中 {n} 段已译", { n: i.done_pages - en }) : PR.t(" · 其中 {n} 页已译", { n: i.done_pages - en })) : "") + "</div>"
+        : "<div>" + PR.t("译文：{s}", { s: i.pages ? (seg ? PR.t("{done} / {total} 段", { done: i.done_pages, total: i.pages }) : PR.t("{done} / {total} 页", { done: i.done_pages, total: i.pages })) : PR.t("尚未处理") }) + (full ? PR.t(" · 全文") : "") + "</div>";
       const failed = Object.keys(j.failed || {}).map(Number).sort((a, b) => a - b);
       const waiting = j.state === "waiting" && PR.quotaGuard;  // 匯入後的自動翻譯在等（ticket 68）
       if (waiting) h += '<div class="wait">' + PR.esc(PR.quotaGuard.waitText(j)) + "</div>" +
@@ -40,14 +41,14 @@
       if (j.state === "error") h += '<div class="err">' + (j.read ? PR.t("上次整理原文出错：") : PR.t("上次翻译出错：")) + PR.esc(j.error || j.message) + "</div>";
       if (j.read && j.state === "error") h += '<p class="hint">' + PR.t("整理原文需要可用模型。请检查模型设置后重试；重试使用当前翻译模型，已整理的内容会保留。") + '</p><button class="btn sm line" data-d="model-settings">' + PR.t("模型设置") + "</button>";
       h += PR.usageCard(j.usage, j.usage_total);
-      if (j.state === "partial" && failed.length) h += '<div class="err">' + (j.read ? PR.t("第 {pages} 页没整理成功：", { pages: PR.esc(pageList(failed)) }) : PR.t("第 {pages} 页没译成功：", { pages: PR.esc(pageList(failed)) })) + PR.esc(j.error || "") + "</div>";
+      if (j.state === "partial" && failed.length) h += '<div class="err">' + (seg ? (j.read ? PR.t("第 {pages} 段没整理成功：", { pages: PR.esc(pageList(failed)) }) : PR.t("第 {pages} 段没译成功：", { pages: PR.esc(pageList(failed)) })) : j.read ? PR.t("第 {pages} 页没整理成功：", { pages: PR.esc(pageList(failed)) }) : PR.t("第 {pages} 页没译成功：", { pages: PR.esc(pageList(failed)) })) + PR.esc(j.error || "") + "</div>";
       h += '<div class="row2" style="margin-top:8px">' +
-        (j.state === "partial" && failed.length ? '<button class="btn sm accent" data-d="retry-failed">' + PR.t("重试这 {n} 页", { n: failed.length }) + "</button>" : "") +
+        (j.state === "partial" && failed.length ? '<button class="btn sm accent" data-d="retry-failed">' + (seg ? PR.t("重试这 {n} 段", { n: failed.length }) : PR.t("重试这 {n} 页", { n: failed.length })) + "</button>" : "") +
         (en ? '<button class="btn sm accent" data-d="translate-en">' + PR.t("翻译成{lang}", { lang: PR.targetName(PR.target) }) + "</button>" : "") +
-        (!full && !(j.state === "partial" && failed.length) ? '<button class="btn sm ' + (en ? "line" : "accent") + '" data-d="' + (read ? "read-rest" : "translate") + '">' + (read ? (j.state === "error" ? PR.t("重试整理原文") : PR.t("继续整理剩下的页")) : i.done_pages ? PR.t("继续翻译剩下的页") : PR.t("开始翻译")) + "</button>" : "") +
-        (!full && j.state === "partial" && failed.length && i.pages - i.done_pages > failed.length ? '<button class="btn sm line" data-d="' + (read ? "read-rest" : "translate") + '">' + (read ? PR.t("继续整理剩下的页") : PR.t("继续翻译剩下的页")) + "</button>" : "") +
+        (!full && !(j.state === "partial" && failed.length) ? '<button class="btn sm ' + (en ? "line" : "accent") + '" data-d="' + (read ? "read-rest" : "translate") + '">' + (read ? (j.state === "error" ? PR.t("重试整理原文") : seg ? PR.t("继续整理剩下的段") : PR.t("继续整理剩下的页")) : i.done_pages ? (seg ? PR.t("继续翻译剩下的段") : PR.t("继续翻译剩下的页")) : PR.t("开始翻译")) + "</button>" : "") +
+        (!full && j.state === "partial" && failed.length && i.pages - i.done_pages > failed.length ? '<button class="btn sm line" data-d="' + (read ? "read-rest" : "translate") + '">' + (read ? (seg ? PR.t("继续整理剩下的段") : PR.t("继续整理剩下的页")) : seg ? PR.t("继续翻译剩下的段") : PR.t("继续翻译剩下的页")) + "</button>" : "") +
         (waiting ? '<button class="btn sm line" data-d="cancel">' + PR.t("不用了") + "</button>" : "") +
-        (!full && i.todo ? '<button class="btn sm line" data-d="pick-pages">' + PR.t("选页翻译…") + "</button>" : "") +
+        (!full && i.todo && !seg ? '<button class="btn sm line" data-d="pick-pages">' + PR.t("选页翻译…") + "</button>" : "") +
         (j.state ? '<button class="btn sm" data-d="log">' + PR.icon("log", "sm") + PR.t("翻译记录") + "</button>" : "") + "</div>" +
         (L.engine === "none" ? '<div class="hint" style="margin-top:6px">' + PR.t("当前没有开启翻译引擎，去设置里选一个。") + "</div>" : "");
     }
