@@ -132,3 +132,24 @@ test("on a news article the paper-note button says article note", () => {
   assert.match(bar.innerHTML, /文章筆記/);
   assert.doesNotMatch(bar.innerHTML, /论文笔记/);
 });
+
+// 原文本來就是繁體中文的新聞（#71 D139、D141）：原文那一份藏起來了，選字工具列不給「原文」，
+// 掛在原文上的劃線和筆記改到看得到的那一份上找
+test("a Traditional-Chinese original offers no 原文 in the selection bar", () => {
+  const { PR, select, bar } = setup();
+  select();
+  assert.match(bar.innerHTML, /data-s="en"/);
+  PR.sameText = () => true;
+  select();
+  assert.doesNotMatch(bar.innerHTML, /data-s="en"/);
+  assert.match(bar.innerHTML, /data-s="copy"/);
+});
+
+test("annotations made on the original look on the visible copy first for a Traditional-Chinese original", () => {
+  const { PR } = setup();
+  assert.deepEqual([...PR.noteSides({ side: "en" })], ["en", "zh"]);
+  assert.deepEqual([...PR.noteSides({})], [undefined, "en"]);
+  PR.sameText = () => true;
+  assert.deepEqual([...PR.noteSides({ side: "en" })], ["zh", "en"]);
+  assert.deepEqual([...PR.noteSides({})], ["zh", "en"]);
+});

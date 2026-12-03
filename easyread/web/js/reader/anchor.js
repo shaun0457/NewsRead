@@ -190,7 +190,9 @@
     return PR.$$(".zh", host).find((z) => findQuoteSpan(fullText(z), item.quote, item.prefix, item.suffix)) || host.querySelector(".zh");
   }
   /* 标注挂在原文（side: "en"）还是译文上；找不到原话再到另一边找一次：
-     只读原文时划在英文上的旧划线没有 side，翻译后英文挪到了 .en 里 */
+     只读原文时划在英文上的旧划线没有 side，翻译后英文挪到了 .en 里。
+     原文本来就是繁體中文的新闻（#71 D141）：原文那一份藏起来了，先在看得到的那一份上找 */
+  PR.noteSides = (n) => (PR.sameText && PR.sameText() ? ["zh", "en"] : [n.side, n.side === "en" ? "zh" : "en"]);
   function locate(n) {
     const math = document.getElementById("b-" + n.anchor)?.querySelector(".math-body");
     if (math) {
@@ -198,8 +200,7 @@
       return hit ? { el: math, i: hit.i, len: hit.len } : null;
     }
     const zh = zhFor(n);
-    const first = PR.noteEl(zh, n.side), second = PR.noteEl(zh, n.side === "en" ? "zh" : "en");
-    for (const el of [first, second]) {
+    for (const el of PR.noteSides(n).map((side) => PR.noteEl(zh, side))) {
       const hit = el ? findQuoteSpan(fullText(el), n.quote, n.prefix, n.suffix) : null;
       if (hit) return { el, i: hit.i, len: hit.len };
     }
@@ -368,7 +369,7 @@
       '<button data-s="paper-note" title="' + PR.art(PR.t("引用到论文笔记"), PR.t("引用到文章筆記")) + '">' + PR.icon("note", "sm") + PR.art(PR.t("论文笔记"), PR.t("文章筆記")) + "</button>" +
       (pendingSel.target === "formula" ? "" : '<button data-s="question" title="' + PR.t("提问（Q）") + '">' + PR.icon("question", "sm") + PR.t("提问") + "</button>" +
         (PR.canChat && PR.canChat() && PR.feature("chat") ? '<button data-s="chat" title="' + PR.t("把这句引用到问 AI（可以引用多段）") + '">' + PR.icon("sparkle", "sm") + (PR.chatOpen && PR.chatOpen() ? PR.t("引用到对话") : PR.t("问 AI")) + "</button>" : "") +
-        (pendingSel.side || pendingSel.parts ? "" : '<button data-s="en" title="' + PR.t("看这段英文") + '">' + PR.icon("en", "sm") + PR.t("原文") + "</button>") +
+        (pendingSel.side || pendingSel.parts || (PR.sameText && PR.sameText()) ? "" : '<button data-s="en" title="' + PR.t("看这段英文") + '">' + PR.icon("en", "sm") + PR.t("原文") + "</button>") +
         '<button data-s="copy" title="' + PR.t("复制") + '">' + PR.icon("copy", "sm") + "</button>");
     bar.classList.add("open");
     const r = pendingSel.rect, w = bar.offsetWidth;
