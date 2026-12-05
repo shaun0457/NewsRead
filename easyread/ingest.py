@@ -842,7 +842,7 @@ def from_text(app, body: dict) -> dict:
     fields = {k: body.get(k) if isinstance(body.get(k), str) else "" for k in ("title", "publisher", "published_at", "url")}
     published = parse_time(fields["published_at"]) if fields["published_at"] else None
     if fields["published_at"] and not published:
-        raise IngestError("bad_input", tr("發布時間要寫成 2026-11-10T13:30+08:00 這種格式（要有時區）。"))
+        raise IngestError("bad_input", tr("發布時間看不懂。請寫成 2026-11-10 13:30 這樣（也可以加時區，例如 +08:00），或留空。"))
     url = normalize(fields["url"]) if fields["url"].strip() else None
     if url:  # 貼的網址是別名（那則存在 canonical 或轉址後網址的 ID 下）：補貼全文要更新那一則
         ws = _existing(app, url)

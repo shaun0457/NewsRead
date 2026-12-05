@@ -199,6 +199,50 @@ test("retry resends the last request body", async () => {
     ["https://news.example.com/x", "https://news.example.com/x", "Example manual text.", "Example manual text."]);
 });
 
+/* 手動填的發布時間：常見寫法都收，沒寫時區用這台電腦的時區；不存在、有兩個的時刻和看不懂的原樣送出 */
+function withTz(tz, fn) {
+  const before = process.env.TZ;
+  process.env.TZ = tz;
+  try { fn(); } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+}
+
+test("manual publish time: common forms get this computer's time zone", () => {
+  const { PR } = dialogSetup(() => fail("internal", "unused"));
+  withTz("Asia/Taipei", () => {
+    for (const v of ["2026-11-10 13:30", "2026/11/10 13:30", "2026.11.10 13:30", "2026年11月10日 13:30", "2026年11月10日13:30",
+      "２０２６－１１－１０　１３：３０", " 2026-11-10T13:30 ", "2026-11-10T13:30"]) {
+      assert.equal(PR.normalizePublished(v), "2026-11-10T13:30+08:00", v);
+    }
+    assert.equal(PR.normalizePublished("2026-1-5 9:05:07"), "2026-01-05T09:05:07+08:00");
+    assert.equal(PR.normalizePublished("2026-11-10 13:30 +0800"), "2026-11-10T13:30+0800", "a written zone is kept");
+    assert.equal(PR.normalizePublished("2026-11-10T05:30z"), "2026-11-10T05:30Z");
+    assert.equal(PR.normalizePublished("2026-11-10T13:30-05:00"), "2026-11-10T13:30-05:00");
+    for (const v of ["2026-02-30 10:00", "2026-11-10 24:00", "2026-11-10", "yesterday", "13:30"]) {
+      assert.equal(PR.normalizePublished(v), v, "left for the server to reject: " + v);
+    }
+    assert.equal(PR.normalizePublished(""), "");
+    assert.equal(PR.normalizePublished(null), "");
+  });
+  withTz("America/New_York", () => {
+    assert.equal(PR.normalizePublished("2026-07-01 09:00"), "2026-07-01T09:00-04:00", "summer time");
+    assert.equal(PR.normalizePublished("2026-12-01 09:00"), "2026-12-01T09:00-05:00");
+    assert.equal(PR.normalizePublished("2026-03-08 02:30"), "2026-03-08 02:30", "skipped hour");
+    assert.equal(PR.normalizePublished("2026-11-01 01:30"), "2026-11-01 01:30", "repeated hour");
+  });
+});
+
+test("the manual form sends the normalised publish time", async () => {
+  const bodies = [];
+  const { PR, click, submitManual } = dialogSetup((url, opts) => { bodies.push(opts.body); return fail("internal", "fixed"); });
+  PR.openIngest();
+  click("manual");
+  withTz("Asia/Taipei", () => submitManual({ text: "Example manual text.", published_at: "2026/11/10 13:30" }));
+  await tick();  // 前一次送出還在忙時不收新的
+  submitManual({ text: "Example manual text.", published_at: "" });
+  await tick();
+  assert.deepEqual(bodies.map((b) => b.published_at), ["2026-11-10T13:30+08:00", ""]);
+});
+
 test("a late response does not overwrite a newer one", async () => {
   const pending = [];
   const { PR, slot } = dialogSetup(() => new Promise((resolve) => pending.push(resolve)));

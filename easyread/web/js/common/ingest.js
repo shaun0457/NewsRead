@@ -23,6 +23,40 @@
     return true;
   };
 
+  /* 手動填的發布時間：接受 2026-11-10 13:30、2026/11/10 13:30、2026年11月10日 13:30、全形數字（秒和 T 可有可無）。
+     有寫時區（Z、+08:00、+0800）照用；沒寫就用這台電腦的時區，轉成後端要的 ISO 8601。
+     這台電腦的時區裡不存在或有兩個的時刻（日光節約切換那一小時）、看不懂的寫法：原樣送出，由後端回「看不懂」。 */
+  const TIME_RE = /^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?\s*T?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(Z|[+-]\d{2}:?\d{2})?$/i;
+  const pad = (n) => String(n).padStart(2, "0");
+
+  function localOffset(y, mo, d, h, mi, s) {
+    if (typeof Temporal !== "undefined") {
+      try {
+        return Temporal.PlainDateTime.from({ year: y, month: mo, day: d, hour: h, minute: mi, second: s }, { overflow: "reject" })
+          .toZonedDateTime(Temporal.Now.timeZoneId(), { disambiguation: "reject" }).offset;
+      } catch (_) { return null; }
+    }
+    const t = new Date(y, mo - 1, d, h, mi, s);  // 沒有 Temporal：日期或時刻被挪動過（2 月 30 日、日光節約跳過的時刻）就算不存在
+    if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d || t.getHours() !== h || t.getMinutes() !== mi) return null;
+    const twice = [-3600e3, 3600e3].some((dt) => {  // 往回撥的那一小時有兩個：前後一小時也是同一個鐘面時刻就分不出是哪個
+      const u = new Date(t.getTime() + dt);
+      return u.getDate() === d && u.getHours() === h && u.getMinutes() === mi;
+    });
+    if (twice) return null;
+    const off = -t.getTimezoneOffset();
+    return (off < 0 ? "-" : "+") + pad(Math.floor(Math.abs(off) / 60)) + ":" + pad(Math.abs(off) % 60);
+  }
+
+  PR.normalizePublished = function (value) {
+    const raw = String(value == null ? "" : value).trim();
+    const m = raw.normalize("NFKC").match(TIME_RE);
+    if (!m) return raw;
+    const [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x || 0));
+    const zone = m[7] ? m[7].toUpperCase() : localOffset(y, mo, d, h, mi, s);
+    if (!zone) return raw;
+    return y + "-" + pad(mo) + "-" + pad(d) + "T" + pad(h) + ":" + pad(mi) + (m[6] ? ":" + pad(s) : "") + zone;
+  };
+
   const inEditor = (el) => !!(el && el.closest && el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"));
 
   let box = null;
@@ -170,8 +204,8 @@
     return '<form class="ingest-manual" data-form="manual">' +
       '<label class="field"><span>' + PR.t("標題") + '</span><input class="input" name="title" maxlength="300"></label>' +
       '<label class="field"><span>' + PR.t("媒體 / 作者") + '</span><input class="input" name="publisher" maxlength="300"></label>' +
-      '<label class="field"><span>' + PR.t("發布時間") + '</span><input class="input" name="published_at" maxlength="64" placeholder="2026-11-10T13:30+08:00">' +
-      '<small class="hint">' + PR.t("頁面上抓不到時間，請自己填（要有時區）；不知道就留空，會標「時間不明」，不納入事件驗證。") + "</small></label>" +
+      '<label class="field"><span>' + PR.t("發布時間") + '</span><input class="input" name="published_at" maxlength="64" placeholder="2026-11-10 13:30">' +
+      '<small class="hint">' + PR.t("頁面上抓不到時間，請自己填，例如 2026-11-10 13:30；沒寫時區就用這台電腦的時區。不知道就留空，會標「時間不明」，不納入事件驗證。") + "</small></label>" +
       '<label class="field"><span>' + PR.t("原始連結") + '</span><input class="input" name="url" type="url" maxlength="' + MAX_URL + '" value="' + PR.esc(url || "") + '"></label>' +
       '<label class="field"><span>' + PR.t("新聞全文") + '</span><textarea class="input" name="text" rows="8" required></textarea></label>' +
       '<div class="ingest-actions"><button class="btn accent" type="submit">' + PR.t("匯入") + '</button> <span class="hint">' + PR.t("時間來源會記為「使用者輸入」。") + "</span></div></form>";
@@ -227,6 +261,7 @@
       return;
     }
     const f = Object.fromEntries(["title", "publisher", "published_at", "url", "text"].map((k) => [k, (form.elements[k].value || "").trim()]));
+    if (f.published_at) f.published_at = PR.normalizePublished(f.published_at);
     if (f.text) send(f, "save");
   }
 
