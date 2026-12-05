@@ -326,6 +326,17 @@ class ServeTest(ServeBase):
             job.run()
         run_pending.assert_called_once_with(self.app)
 
+    def test_server_schedules_the_calendar_refresh(self):
+        """排程器裡有大事月曆的會議日期這個工作，跑它就是對這個 app 跑 events.run（gate F2：日期更新只靠這一行）。"""
+        from easyread import events
+        self.start()
+        job = self.app.scheduler.jobs.get("calendar")
+        self.assertIsNotNone(job, sorted(self.app.scheduler.jobs))
+        self.assertEqual(job.interval, events.INTERVAL)
+        with mock.patch.object(events, "run") as run:
+            job.run()
+        run.assert_called_once_with(self.app)
+
     def test_server_catches_up_waiting_translations_through_the_quota_guard(self):
         """匯入後自動翻譯等額度時，排程每一輪補翻；送出前問的是 ai_engines 的額度保護。"""
         from easyread import ai_engines, launch

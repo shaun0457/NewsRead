@@ -11,6 +11,7 @@ import unittest
 from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from easyread import events, fetch
 from easyread.library import Library
@@ -132,7 +133,6 @@ class StoreTest(unittest.TestCase):
 
     def test_unexpected_parse_error_is_logged_by_type_only(self):
         app = make_app(temp_root(self), fixture("fomc-calendar.html"))
-        from unittest import mock
         with mock.patch.object(events, "_fetch_cbc", side_effect=RuntimeError("secret upstream text")), \
                 self.assertLogs("easyread", "WARNING") as logs:
             self.assertEqual(events.refresh(app, NOW), {"fomc": "ok", "cbc": "internal"})
@@ -220,15 +220,28 @@ class ApiTest(unittest.TestCase):
         late = datetime(2026, 11, 30, 17, 0, tzinfo=timezone.utc)  # 台北 12/1 01:00
         self.assertEqual(events.api_get(app, {}, late)["month"], "2026-12")
 
-    def test_news_counts_by_day(self):
-        root = temp_root(self)
-        app = make_app(root)
+    def seed_days(self, app, rows):
         with closing(sqlite3.connect(app.ledger_path)) as db:
             db.execute("CREATE TABLE item_days (item_id TEXT PRIMARY KEY, day TEXT NOT NULL)")
-            db.executemany("INSERT INTO item_days VALUES (?, ?)",
-                           [("a", "2026-12-01"), ("b", "2026-12-01"), ("c", "2026-12-05"), ("d", "2027-03-01")])
+            db.executemany("INSERT INTO item_days VALUES (?, ?)", rows)
             db.commit()
+        for item_id, _ in rows:
+            if not item_id.startswith("gone"):
+                folder = Path(app.lib.root) / item_id
+                folder.mkdir(parents=True)
+                (folder / "paper.json").write_text("{}", encoding="utf-8")
+
+    def test_news_counts_by_day(self):
+        app = make_app(temp_root(self))
+        self.seed_days(app, [("item1", "2026-12-01"), ("item2", "2026-12-01"), ("item3", "2026-12-05"), ("item4", "2027-03-01"),
+                             ("gone1", "2026-12-01"), ("gone2", "2026-12-05")])  # gone：丟進垃圾桶或在別的書庫，紀錄還在
         self.assertEqual(events.api_get(app, {"month": "2026-12"}, NOW)["news"], {"2026-12-01": 2, "2026-12-05": 1})
+
+    def test_news_counts_cap(self):
+        app = make_app(temp_root(self))
+        self.seed_days(app, [("item1", "2026-12-01"), ("item2", "2026-12-02"), ("item3", "2026-12-03")])
+        with mock.patch.object(events, "MAX_COUNT_ROWS", 2), self.assertLogs("easyread", "WARNING"):
+            self.assertEqual(events.news_counts(app, date(2026, 12, 1), date(2026, 12, 31)), {"2026-12-01": 1, "2026-12-02": 1})
 
     def test_news_counts_without_table(self):
         root = temp_root(self)

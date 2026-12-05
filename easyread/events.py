@@ -32,6 +32,7 @@ MAX_EVENTS = 200                      # 存檔裡最多幾個事件（兩個來�
 MAX_PER_PAGE = 60                     # 一頁最多解析出幾個事件
 MAX_RELEASES = 3                      # 央行列表裡最多跟進幾篇「預定日期」新聞稿
 COUNT_TIMEOUT = 2.0                   # 讀每天新聞則數最多等資料庫鎖幾秒
+MAX_COUNT_ROWS = 20000                # 算每天新聞則數最多看幾筆紀錄（一個月畫面約 42 天）
 TAIPEI = timezone(timedelta(hours=8))
 LIMITS = fetch.Limits(retries=0)      # 不在一次裡重試：失敗交給排程器過 RETRY_AFTER 再跑
 DECISION_HOUR = 14                    # FOMC 決議公布：美東 14:00
@@ -288,22 +289,31 @@ def _grid(month: str) -> tuple[date, date]:
 
 
 def news_counts(app, start: date, end: date) -> dict[str, int]:
-    """每天幾則新聞：AI 分類記下的 item_days（發布日期；時間不明的用匯入日期；台北時間）。資料庫還沒建或讀不出來回空的。"""
+    """每天幾則新聞：AI 分類記下的 item_days（發布日期；時間不明的用匯入日期；台北時間）。
+    只算這個書庫裡還在的（丟進垃圾桶的、別的書庫位置匯入的，item_days 都還留著紀錄）；最多看 MAX_COUNT_ROWS 筆。
+    資料庫還沒建或讀不出來回空的。"""
     path = Path(getattr(app, "ledger_path", None) or ledger.default_path())
     if not path.exists():
         return {}
     db = None
     try:
         db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=COUNT_TIMEOUT)
-        rows = db.execute("SELECT day, COUNT(*) FROM item_days WHERE day BETWEEN ? AND ? GROUP BY day",
-                          (start.isoformat(), end.isoformat())).fetchall()
+        rows = db.execute("SELECT item_id, day FROM item_days WHERE day BETWEEN ? AND ? ORDER BY day LIMIT ?",
+                          (start.isoformat(), end.isoformat(), MAX_COUNT_ROWS + 1)).fetchall()
     except sqlite3.Error as e:
         log.warning("calendar news counts failed %s", type(e).__name__)
         return {}
     finally:
         if db is not None:
             db.close()
-    return {day: n for day, n in rows if isinstance(day, str) and isinstance(n, int)}
+    if len(rows) > MAX_COUNT_ROWS:
+        log.warning("calendar news counts truncated at %d", MAX_COUNT_ROWS)
+        rows = rows[:MAX_COUNT_ROWS]
+    counts: dict[str, int] = {}
+    for item_id, day in rows:
+        if isinstance(item_id, str) and isinstance(day, str) and app.lib.ws(item_id) is not None:
+            counts[day] = counts.get(day, 0) + 1
+    return counts
 
 
 def api_get(app, query: dict, now: datetime | None = None) -> dict:
