@@ -33,6 +33,11 @@ jobs:
           node-version: "22"
       - name: 桌面、原頁與筆記儲存
         run: node --test tests/test_*.cjs
+      - name: 從乾淨的工作樹建置筆記編輯器
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:editor
       - name: 啟動服務，開啟文獻庫頁面
         run: |
           cd "$RUNNER_TEMP"
