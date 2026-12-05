@@ -374,6 +374,12 @@ test("with nothing tracked, a card above the list says why and links to add one"
   const earlierOnly = X.viewHtml({ ...S, items: [], total: 0, counts: {}, earlier: [old], earlierTotal: 1 });
   assert.ok(earlierOnly.indexOf("tracked-hint") > -1 && earlierOnly.indexOf("tracked-hint") < earlierOnly.indexOf("今天還沒有資料"));
   assert.doesNotMatch(X.viewHtml({ ...S, tracked: 2, items: [], total: 0, counts: {}, earlier: [old], earlierTotal: 1 }), /tracked-hint/);
+  // #210：說明卡已經有「新增追蹤對象」，空狀態只留「貼網址」；沒有說明卡時空狀態照舊有這個連結
+  assert.equal((earlierOnly.match(/href="\/entities"/g) || []).length, 1);
+  assert.match(earlierOnly, /<p class="acts"><button type="button" class="btn sm line" data-act="paste">/);
+  const tracked = X.viewHtml({ ...S, tracked: 2, items: [], total: 0, counts: {}, earlier: [old], earlierTotal: 1 });
+  assert.equal((tracked.match(/href="\/entities"/g) || []).length, 1);
+  assert.equal((X.viewHtml({ ...S, items: [], total: 0, counts: {} }).match(/href="\/entities"/g) || []).length, 1);
   for (const tracked of [3, null, undefined]) assert.doesNotMatch(X.viewHtml({ ...S, tracked }), /tracked-hint/);  // 舊伺服器沒有這欄：不顯示
   assert.doesNotMatch(X.viewHtml({ ...S, status: "error", error: "server" }), /tracked-hint/);
 });

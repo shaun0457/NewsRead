@@ -275,8 +275,10 @@ window.PR = window.PR || {};
     const earlier = earlierHtml(S, tx);
     if (!S.items.length) {
       if (!all && !S.entity) {  // 今天沒有新資料：只有較早發布的那幾則時照樣說明為什麼沒有重要度（#208）
-        return (earlier ? trackedHtml(S, tx) : "") + `<div class="empty"><h2>${esc(tx.emptyTitle)}</h2><p>${esc(tx.emptyBody)}</p>`
-          + `<p class="acts"><a class="btn sm" href="/entities">${esc(tx.emptyEntities)}</a>`
+        const card = earlier ? trackedHtml(S, tx) : "";
+        // 說明卡已經有「新增追蹤對象」：空狀態不再放一個一樣的連結（使用者 2026-12-06 決定，#210）
+        return card + `<div class="empty"><h2>${esc(tx.emptyTitle)}</h2><p>${esc(tx.emptyBody)}</p>`
+          + `<p class="acts">${card ? "" : `<a class="btn sm" href="/entities">${esc(tx.emptyEntities)}</a>`}`
           + `<button type="button" class="btn sm line" data-act="paste">${esc(tx.emptyPaste)}</button></p></div>` + earlier;
       }
       return trackedHtml(S, tx) + `<div class="empty"><p>${esc(tx.noMatch)}</p></div>` + earlier;
