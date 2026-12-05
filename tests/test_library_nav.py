@@ -3,10 +3,11 @@ import re
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "easyread" / "web"
-LINKS = ["/", "/today", "/entities", "/usage", "/settings"]
+LINKS = ["/", "/today", "/calendar", "/entities", "/usage", "/settings"]
 PAGES = {
     "library.html": "/",
     "today.html": "/today",
+    "calendar.html": "/calendar",
     "entities.html": "/entities",
     "usage.html": "/usage",
     "settings.html": "/settings",

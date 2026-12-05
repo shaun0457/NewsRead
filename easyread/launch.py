@@ -11,7 +11,7 @@ import time
 import webbrowser
 from http.server import ThreadingHTTPServer
 
-from . import __version__, ai_engines, config, detect, feeds, instance, triage
+from . import __version__, ai_engines, config, detect, events, feeds, instance, triage
 from .i18n import tr
 from .log import log, setup as setup_log
 from .presence import Presence
@@ -90,6 +90,7 @@ def _serve(cfg: dict, started: float, port, open_browser: bool, path: str, exit_
         app.scheduler = Scheduler(None if config.temp_library() else config.HOME / SCHEDULE_NAME)
         app.scheduler.add("triage", triage.INTERVAL, lambda: triage.run_pending(app))  # AI 分類（ticket 14）
         app.scheduler.add("feeds", feeds.INTERVAL, lambda: feeds.run(app))  # 新聞 RSS（ticket 19）
+        app.scheduler.add("calendar", events.INTERVAL, lambda: events.run(app))  # 大事月曆的會議日期（ticket 186）
         app.jobs.translate_gate = lambda cfg: ai_engines.for_app(app).translation_gate(cfg)  # 匯入後自動翻譯的額度保護
         app.scheduler.add("translate_catchup", TRANSLATE_CATCHUP_INTERVAL, lambda: app.jobs.resume_waiting())  # 額度解除後補翻
         app.scheduler.start()

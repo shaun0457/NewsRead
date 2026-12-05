@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大事月曆 · NewsRead</title>
+<link rel="icon" href="/web/paperread-mark.png" type="image/png">
+<link rel="stylesheet" href="/web/css/newsread.css">
+<script>try{var p=JSON.parse((localStorage.getItem("easyread-prefs")||localStorage.getItem("coread-prefs"))||"{}");var d=p.theme==="dark"||(p.theme!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}</script>
+<link rel="stylesheet" href="/web/css/ingest.css">
+<link rel="stylesheet" href="/web/css/calendar.css">
+<link rel="stylesheet" href="/web/css/quota-guard.css">
+</head>
+<body>
+<header class="appbar">
+  <a class="brand" href="/"><span class="mark">N</span>NewsRead</a>
+  <nav class="nav"><a href="/">資料庫</a><a href="/today">今日新聞</a><a href="/calendar" aria-current="page">大事月曆</a><a href="/entities">追蹤對象</a><a href="/usage">用量</a><a href="/settings">設定</a></nav>
+  <span class="spacer"></span>
+  <span id="themeSlot" hidden></span>
+</header>
+
+<main class="page cal-page">
+  <div class="cal-layout">
+    <section class="cal-main" aria-labelledby="calTitle">
+      <div class="cal-head">
+        <button class="btn line cal-step" type="button" data-step="-1" aria-label="上個月">‹</button>
+        <h1 id="calTitle"></h1>
+        <button class="btn line cal-step" type="button" data-step="1" aria-label="下個月">›</button>
+        <button class="btn line" type="button" data-step="0">今天</button>
+        <span class="spacer"></span>
+        <fieldset class="cal-filters">
+          <legend class="sr-only">顯示哪些會議</legend>
+          <label><input type="checkbox" data-kind="fomc" checked><span class="swatch fomc" aria-hidden="true"></span>Fed 利率會議</label>
+          <label><input type="checkbox" data-kind="cbc" checked><span class="swatch cbc" aria-hidden="true"></span>台灣央行理監事會</label>
+        </fieldset>
+      </div>
+      <p id="calStatus" class="sr-only" role="status"></p>
+      <div id="calGrid"></div>
+      <p class="cal-note muted" id="calNote"></p>
+    </section>
+    <aside class="cal-side card" id="calSide" aria-label="會議詳情"></aside>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+
+<script src="/web/js/common/desktop-bridge.js"></script>
+<script src="/web/js/common/i18n.js"></script>
+<script src="/web/js/common/util.js"></script>
+<script src="/web/js/common/quota-guard.js"></script>
+<script src="/web/js/common/ingest.js"></script>
+<script src="/web/js/common/theme.js"></script>
+<script src="/web/js/calendar/app.js"></script>
+</body>
+</html>

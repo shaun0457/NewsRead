@@ -234,6 +234,17 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
 - **揭露紀錄**：讀取全部做完之後，用一個交易替回傳的每一則（`items` 和 `earlier`）、而且有分類結果的資料寫揭露紀錄（地點 = `today`，同一則只記第一次），寫完才回傳；寫不進去整個請求失敗（500），不回任何 AI 的看法，也不會留下一部分紀錄。被篩掉或超過 `limit` 沒回的不寫。`counts` 和 `entities` 只有數量，沒有個別資料的看法，不算揭露。
 - 資料庫被鎖住或讀寫出錯時回 500，訊息是固定的一句，不帶原始錯誤。
 
+## 4.675 大事月曆 (`GET /api/calendar`)
+
+大事月曆頁（`/calendar`，`easyread/events.py`，ticket 186）用這一個介面。唯讀，不寫揭露紀錄（沒有 AI 的看法）。
+
+- 參數：`month`（`YYYY-MM`，半形數字，1900–2999 年）；省略時是台北時間的這個月。格式不對回 400 `{"error": "bad month"}`。
+- 回傳 `{month, start, end, today, events, news, checked}`：`start`、`end` 是這個月畫成月曆時看得到的第一天和最後一天（前面補到週日、後面補到週六）；`today` 是台北日期。
+- `events`：和 `start`～`end` 有重疊的會議，依開始日期排，每個 `{id, kind, start, end, decision_at, decision_day, sep, source}`。`kind` 是 `fomc`（Fed 利率會議）或 `cbc`（台灣央行理監事聯席會議）；`decision_at` 是 Fed 決議公布的時間（會議最後一天美東 14:00，帶時差），央行沒有決議時刻，是 `null`；`decision_day` 是決議公布那天的台北日期（央行是開會那天）；`sep` 是有沒有經濟預測；`source` 是日期的出處（https 網址）。
+- `news`：`{日期: 則數}`，那天發布的新聞則數（`item_days`：發布日期，時間不明的用匯入日期，台北時間）。資料庫還沒建或讀不出來時是空的。
+- `checked`：`{fomc, cbc}` 上次成功和官網對過的時間（ISO 8601）；還沒對過的沒有那個鍵，日期用內建的。
+- 會議日期由排程器每天抓一次（Fed 官網 FOMC 日程頁、央行新聞稿列表裡的「…年中央銀行理監事聯席會議預定日期」），存在書庫根目錄的 `.calendar-events.json`。抓不到、解析不出來時保留上次存的；那一年從來沒抓到過就用程式內建的日期。
+
 ## 4.68 新聞 RSS (`/api/feeds`)
 
 使用者維護的 RSS / Atom 清單（`easyread/feeds.py`，ticket 19）。背景排程每 15 分鐘抓一輪，關機或休眠錯過的時段開機後補一次（排程器的規則）；新文章走 4.65 的匯入（之後照常自動翻譯、排進 AI 分類，額度保護也照常）。設定頁（`/settings#rss`，`js/settings/feeds.js`）用這組 API：列出來源和狀態、新增（加好之後馬上抓第一輪）、移除（按兩下確認）、立即抓取。

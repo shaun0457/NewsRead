@@ -18,6 +18,7 @@ from . import __version__, answer_styles, figures, chat, chat_models, chat_store
 from . import article_ask, ingest, planning_store
 from . import ai_engines, chain, entities, ledger, narratives, reader_api, triage, usage_report
 from . import feeds, today  # 今日新聞（ticket 15）、新聞 RSS（ticket 19）
+from . import events  # 大事月曆（ticket 186）
 from .log import log, tail
 from .jobs import Jobs, LedgerMeter
 from .library import Library
@@ -436,6 +437,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._entities(lambda: entities.api_get(app, path, {k: v[0] for k, v in parse_qs(url.query).items()}))
         if path == "/today":  # 今日新聞（ticket 15）；資料走 POST /api/today（會寫揭露紀錄，要 X-Token）
             return self._page(WEB / "today.html")
+        if path == "/calendar":  # 大事月曆（ticket 186）
+            return self._page(WEB / "calendar.html")
+        if events.handles(path):
+            try:
+                return self._json(200, events.api_get(app, {k: v[0] for k, v in parse_qs(url.query).items()}))
+            except events.QueryError:
+                return self._json(400, {"error": "bad month"})
         if triage.handles(path):  # AI 分類的狀態和結果（ticket 14）
             return self._entities(lambda: triage.api_get(app, path), tr("這則還沒有排進 AI 分類。"))
         if feeds.handles(path):  # 新聞 RSS 清單和狀態（ticket 19）

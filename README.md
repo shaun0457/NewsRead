@@ -81,7 +81,7 @@ Windows 安裝版關掉視窗會縮到系統匣，抓取和排程繼續跑；從
 
 ## 資料與隱私
 
-文獻庫預設儲存在本機：Windows 為 `C:\Users\<使用者名稱>\PaperRead`，macOS／Linux 為 `~/PaperRead`。論文資料與註記使用 JSON 等檔案保存，可自行備份或以 Git 管理。使用雲端模型，或用 DOI／標題匯入論文（會查 Semantic Scholar／arXiv）時，相關內容會傳送至所選服務；請依需求選擇服務與模型。貼新聞連結匯入時，NewsRead 會直接連到那個網址抓頁面（不經過其他服務），不抓指向本機或內網的網址。X（Twitter）貼文例外：X 的頁面要跑程式才有內容，所以改問公開服務 FxTwitter（api.fxtwitter.com），讀不到再問 vxTwitter（api.vxtwitter.com）和 X 官方的 oEmbed（publish.twitter.com）；送出去的只有貼文網址裡的帳號和編號。服務只聽本機（127.0.0.1），但同一台電腦上的其他使用者帳號也連得到；請在只有自己使用的電腦上執行。
+文獻庫預設儲存在本機：Windows 為 `C:\Users\<使用者名稱>\PaperRead`，macOS／Linux 為 `~/PaperRead`。論文資料與註記使用 JSON 等檔案保存，可自行備份或以 Git 管理。使用雲端模型，或用 DOI／標題匯入論文（會查 Semantic Scholar／arXiv）時，相關內容會傳送至所選服務；請依需求選擇服務與模型。貼新聞連結匯入時，NewsRead 會直接連到那個網址抓頁面（不經過其他服務），不抓指向本機或內網的網址。X（Twitter）貼文例外：X 的頁面要跑程式才有內容，所以改問公開服務 FxTwitter（api.fxtwitter.com），讀不到再問 vxTwitter（api.vxtwitter.com）和 X 官方的 oEmbed（publish.twitter.com）；送出去的只有貼文網址裡的帳號和編號。大事月曆每天連一次 Fed 官網的 FOMC 日程頁（www.federalreserve.gov）和中央銀行的新聞稿列表（www.cbc.gov.tw），只讀公開頁面，不送出任何資料。服務只聽本機（127.0.0.1），但同一台電腦上的其他使用者帳號也連得到；請在只有自己使用的電腦上執行。
 
 ## 文件與參與
 

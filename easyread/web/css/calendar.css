@@ -1,0 +1,45 @@
+/* 大事月曆（ticket 186）。色票和元件沿用 newsread.css；Fed 用 accent、台灣央行用 mine，深色模式跟著變。畫面照 2026-12-05 核准的 mockup。 */
+.cal-page { max-width: 1280px; }
+.cal-layout { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.cal-main { flex: 999 1 640px; min-width: 0; }
+.cal-side { flex: 1 1 320px; max-width: 420px; min-width: 0; padding: 16px 18px; display: grid; gap: 12px; }
+.cal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 12px; }
+.cal-head h1 { font-size: 20px; margin: 0; }
+.cal-head .spacer { flex: 1; }
+.cal-step { width: 36px; justify-content: center; padding-inline: 0; }
+.btn.line { box-shadow: inset 0 0 0 1px var(--rule-2); }  /* 同 base.css；這頁沒載入 base.css */
+.cal-filters { display: flex; flex-wrap: wrap; gap: 4px 14px; border: 0; margin: 0; padding: 0; min-width: 0; font-size: 13.5px; color: var(--ink-2); }
+.cal-filters label { display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+.swatch.fomc { background: var(--accent); } .swatch.cbc { background: var(--mine); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+.cal-scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 10px; }
+table.cal { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; }
+table.cal th { padding: 8px 10px; font-size: 12px; font-weight: 500; color: var(--ink-3); text-align: start; background: var(--surface-2); border-bottom: 1px solid var(--rule); }
+table.cal td { height: 96px; padding: 6px 7px; vertical-align: top; border-top: 1px solid var(--rule); }
+table.cal td + td { border-inline-start: 1px solid var(--rule); }
+table.cal tr:first-child td { border-top: 0; }
+table.cal td.out { color: var(--ink-3); background: color-mix(in srgb, var(--surface-2) 40%, transparent); }
+table.cal td[aria-current="date"] { background: var(--accent-soft); }
+.cal-day { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.cal-day .n { font-size: 13px; }
+td[aria-current="date"] .cal-day .n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 11px; background: var(--accent); color: var(--surface); font-weight: 700; font-size: 12px; }
+.cal-day .news { font-size: 11.5px; color: var(--ink-3); }
+.cal-ev { display: block; width: 100%; margin-top: 4px; padding: 3px 6px; text-align: start; font-size: 12px; line-height: 1.35; border-radius: 5px; border: 1px solid transparent; cursor: pointer; overflow-wrap: anywhere; }
+.cal-ev.fomc { background: var(--accent-soft); color: var(--accent); }
+.cal-ev.fomc.decision { background: var(--accent-soft-2); font-weight: 600; }
+.cal-ev.cbc { background: var(--mine-soft); color: var(--mine); font-weight: 600; }
+.cal-ev[aria-pressed="true"] { border-color: currentColor; }
+.cal-ev:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.cal-note { font-size: 12.5px; margin: 10px 2px 0; }
+
+.cal-side .kind { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.cal-side .kind.fomc { color: var(--accent); } .cal-side .kind.cbc { color: var(--mine); }
+.cal-side h2 { font-size: 18px; margin: 0; }
+.cal-side .when { color: var(--ink-2); line-height: 1.7; font-size: 14px; }
+.cal-side .when b { color: var(--ink); }
+.cal-side .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.cal-side .src { border-top: 1px solid var(--rule); padding-top: 10px; font-size: 12.5px; color: var(--ink-3); line-height: 1.6; }
+.cal-side .empty { color: var(--ink-3); font-size: 14px; }
+@media (max-width: 640px) { table.cal td { height: 80px; } }
