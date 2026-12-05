@@ -144,7 +144,8 @@ window.PR = window.PR || {};
   /* 分類失敗的那則可以重試（#198）；按鈕的名稱帶標題，螢幕閱讀器的按鈕清單分得出是哪一則 */
   function retryHtml(item, tx, S, title) {
     if (item.state !== "failed") return "";
-    const busy = S && S.retrying === item.id ? ' aria-disabled="true"' : "";
+    // 同時只送一個重試：有一則在跑時，每一則的按鈕都標成不能按，跑完就恢復（使用者 2026-12-05 決定，#208）
+    const busy = S && S.retrying ? ' aria-disabled="true"' : "";
     const failed = S && S.retryFailed === item.id ? ` <span class="retry-failed">${esc(tx.retryFailed)}</span>` : "";
     return ` · <button type="button" class="linkish" data-act="retry-item" data-id="${esc(item.id)}"${busy}>${esc(tx.retry)}`
       + `<span class="sr-only" data-no-i18n>：${esc(title)}</span></button>${failed}`;  // i18n-ok：標點
@@ -273,8 +274,8 @@ window.PR = window.PR || {};
     const all = LEVELS.reduce((n, l) => n + (Number((S.counts || {})[l]) || 0), 0);
     const earlier = earlierHtml(S, tx);
     if (!S.items.length) {
-      if (!all && !S.entity) {
-        return `<div class="empty"><h2>${esc(tx.emptyTitle)}</h2><p>${esc(tx.emptyBody)}</p>`
+      if (!all && !S.entity) {  // 今天沒有新資料：只有較早發布的那幾則時照樣說明為什麼沒有重要度（#208）
+        return (earlier ? trackedHtml(S, tx) : "") + `<div class="empty"><h2>${esc(tx.emptyTitle)}</h2><p>${esc(tx.emptyBody)}</p>`
           + `<p class="acts"><a class="btn sm" href="/entities">${esc(tx.emptyEntities)}</a>`
           + `<button type="button" class="btn sm line" data-act="paste">${esc(tx.emptyPaste)}</button></p></div>` + earlier;
       }
