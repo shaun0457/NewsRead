@@ -219,6 +219,11 @@ class ExtractTest(unittest.TestCase):
              "https://www.heygotrade.com/en/news/x/", "TSMC Stock (TSM) Rises 3.5% as Chip Stocks Rally (Dec 1)"),
             ("Chip stocks slide - Markets - Example Wire", "Example Wire", "https://example.com/a", "Chip stocks slide"),
             ("範例晶圓廠法說會重點｜範例新聞網", "範例新聞網", "https://news.example.com.tw/a", "範例晶圓廠法說會重點"),
+            # ticket 192：中央社的「產經」、經濟日報的「產業熱點 | 產業」（2026-12-05 實際的 og:title 格式，標題換成範例）
+            ("範例電廠澄清：全天減發約3成 | 產經 | 中央社 CNA", "中央社 CNA", "https://www.cna.com.tw/news/afe/1.aspx",
+             "範例電廠澄清：全天減發約3成"),
+            ("範例創辦人親揭改變命運的三個習慣 | 產業熱點 | 產業 | 經濟日報", "經濟日報", "https://money.udn.com/money/story/1/2",
+             "範例創辦人親揭改變命運的三個習慣"),
         ]
         for title, publisher, url, want in cases:
             with self.subTest(title=title):
