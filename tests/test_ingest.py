@@ -238,6 +238,10 @@ class ExtractTest(unittest.TestCase):
             ("Example Wire | News", "Example Wire", "https://example.com/a"),  # 拿掉之後只剩媒體名稱
             ("No separators here", "Example Wire", "https://example.com/a"),
             ("AI | 新聞", "Example Wire", "https://example.com/a"),  # 剩下的少於 4 個字
+            # ticket 194：評論的標記留著
+            ("範例央行該不該升息 | 觀點", "Example Wire", "https://example.com/a"),
+            ("範例半導體的下一步 | 評論", "Example Wire", "https://example.com/a"),
+            ("範例經濟學家談通膨 | 專欄", "Example Wire", "https://example.com/a"),
             # 名稱只是標題裡某個字的一部分、或只是標題結尾的一個字：不算媒體名稱
             ("Oil rallies - Saudi output cut lifts prices", "FT", "https://www.ft.com/a"),
             ("Markets rally - Japan stocks hit record", "AP", "https://apnews.com/a"),
