@@ -2900,6 +2900,7 @@
   "沒有自動翻譯": "Not translated automatically",
   "發布時間": "Published",
   "發布時間看不懂。請寫成 2026-11-10 13:30 這樣（也可以加時區，例如 +08:00），或留空。": "Could not read the publish time. Write it like 2026-11-10 13:30 (a time zone such as +08:00 is optional), or leave it empty.",
+  "讀不到這則 X 貼文：X 的頁面要透過 FxTwitter 這類公開服務才讀得到，現在連不上或被拒絕。": "Could not read this X post: X pages are read through public services such as FxTwitter, and they could not be reached or refused the request.",
   "稍後重試": "Retry later",
   "網址正規化": "Normalize URL",
   "翻譯中（可以先讀）": "Translating (you can start reading)",

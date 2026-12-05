@@ -9,6 +9,7 @@
 - 付費牆：頁面自己標了 isAccessibleForFree = false，或正文落在 paywall 區塊裡又只有幾段，就標「只有預覽」。
 - 抓取失敗只回錯誤類別和固定訊息（fetch.FetchError.public()）；上游的原文不進回應、不進 log。
 - 原文是中文的（和譯文同一種語言）不送翻譯：譯文欄直接放原文。
+- X 貼文（x.com、twitter.com 的 /status/ 網址）不抓頁面，改問公開的 JSON 服務（xpost.py）；ID 用 x.com/<帳號>/status/<編號>。
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
-from . import config, fetch, langs, ledger, stories, textitem
+from . import config, fetch, langs, ledger, stories, textitem, xpost
 from .i18n import tr
 from .log import log
 from .store import dir_lock, read_json, write_json_atomic
@@ -802,6 +803,9 @@ def from_url(app, url: str, feed_time: str | None = None) -> dict:
     app.fetch_options（測試用）會原樣交給 fetch.fetch：transport、budget、sleep…；平常沒有，用真的網路和共用上限。
     feed_time：RSS 給的發布時間（feeds.py），頁面上沒有帶時區的時間時才用。"""
     clean = normalize(url)
+    post = xpost.match(clean)
+    if post is not None:
+        return _from_x(app, clean, *post)
     existing = _existing(app, clean)
     if existing is not None and ((existing.load("paper") or {}).get("meta") or {}).get("manual"):
         return _kept(existing, "manual", message("manual"))
@@ -830,6 +834,45 @@ def from_url(app, url: str, feed_time: str | None = None) -> dict:
         raise _error("no_text")
     result = _store(app, "\n\n".join(info["paragraphs"]), title=info["title"], url=canonical or final, meta=_fetched_meta(info),
                     time=_page_time(info, feed_time))
+    _add_alias(app, clean, result["id"])
+    return result
+
+
+def _is_manual(ws) -> bool:
+    return bool(((ws.load("paper") or {}).get("meta") or {}).get("manual"))
+
+
+def _from_x(app, clean: str, handle: str, post_id: str) -> dict:
+    """X 貼文（ticket 22）：問 xpost.get（FxTwitter → vxTwitter → 官方 oEmbed），整理成和 extract() 一樣的欄位，
+    之後照一般新聞存（重複、重抓、手動貼過全文的不重抓都一樣）。作者記在 meta.x_author，之後建 Source（KOL）用。
+    三個服務都失敗：已經匯入過的保留原本的；新的回錯誤，對話框會給「改成手動貼全文」。"""
+    guess = xpost.post_url(handle, post_id) if handle else ""
+    existing = _existing(app, clean, guess)
+    if existing is not None and _is_manual(existing):
+        return _kept(existing, "manual", message("manual"))
+    try:
+        post = xpost.get(handle, post_id, **dict(getattr(app, "fetch_options", None) or {}))
+    except fetch.FetchError as e:
+        log.warning("ingest x %s", e.log_line())
+        if existing is not None:
+            return _kept(existing, e.kind, e.message)
+        raise IngestError(e.kind, tr("讀不到這則 X 貼文：X 的頁面要透過 FxTwitter 這類公開服務才讀得到，現在連不上或被拒絕。") + " " + e.message) from None
+    url = post["url"]
+    paragraphs, truncated = _fit(xpost.paragraphs(post))
+    info = {"title": xpost.title(post)[:MAX_FIELD], "publisher": f"{post['name']} (@{post['handle']})"[:MAX_FIELD],
+            "published_at": post["published_at"], "published_raw": "" if post["published_at"] else post["published_raw"][:MAX_FIELD],
+            "paragraphs": paragraphs, "preview_only": False, "canonical": url, "truncated": truncated}
+    if existing is None:
+        existing = _existing(app, url)
+        if existing is not None:
+            _add_alias(app, clean, existing.id)
+            if _is_manual(existing):
+                return _kept(existing, "manual", message("manual"))
+    if existing is not None:
+        return _refresh(app, existing, info)
+    result = _store(app, "\n\n".join(paragraphs), title=info["title"], url=url,
+                    meta={**_fetched_meta(info), "x_author": post["handle"], "x_via": post["via"]},
+                    time=_page_time(info, None))
     _add_alias(app, clean, result["id"])
     return result
 
