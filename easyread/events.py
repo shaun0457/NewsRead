@@ -328,10 +328,11 @@ def decision_day(e: dict) -> str:
 
 
 # ---------- AI 分類的候選會議（ticket 187） ----------
-WINDOW_DAYS = 21                      # 新聞時間前後幾天內的會議算候選
+WINDOW_DAYS = 35                      # 新聞時間前後幾天內的會議算候選（央行一季開一次，會前一個多月就有新聞在講）
 MAX_CANDIDATES = 6                    # 最多給 AI 幾個候選
-# 小樣本沒過門檻（2026-12-05，ticket 187）：分類先不送候選，月曆不顯示相關新聞。改回 True 前要再跑一次小樣本。
-LINK_NEWS = False
+# AI 掛新聞的開關。ticket 187 的小樣本沒過門檻先關著；ticket 190 放寬範圍、補規則後新樣本過了（2026-12-05）才打開。
+# 改候選範圍或會議規則之後，要再跑一次小樣本。False：分類不送候選，月曆不顯示相關新聞。
+LINK_NEWS = True
 EVENT_ID = re.compile(r"(fomc|cbc)-[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 

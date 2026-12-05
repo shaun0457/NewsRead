@@ -4,7 +4,7 @@
 
 **Blocked by:** 186（大事月曆頁）
 
-**Status:** in-review
+**Status:** done
 
 - [ ] 分類 prompt 升到 `triage-v3`：程式挑候選會議給 AI，AI 回 `event`（候選的代號或 null）
 - [ ] 程式檢查、修正、不重問；結果和候選清單都記在分類結果裡

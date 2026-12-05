@@ -33,7 +33,7 @@ from .entities import EntityError, NotFound
 from .i18n import tr
 from .log import log
 
-PROMPT_VERSION = "triage-v3"  # v2：加了主題 topic（ticket 176）；v3：加了會議 event（ticket 187）
+PROMPT_VERSION = "triage-v4"  # v2：加了主題 topic（ticket 176）；v3：加了會議 event（ticket 187）；v4：會議規則補點名機構（ticket 190）
 TASK = "triage"
 SOURCE = "triage"
 IMPORTANCE = ("high", "mid", "low", "noise")
@@ -144,7 +144,9 @@ RULES = ("你是新聞分類助手。讀下面這一則資料，判斷它跟使�
          "deals（併購、IPO、募資、大額交易）、personal（個人理財、消費、人物故事）、other（以上都不是）。"  # i18n-ok
          "主題只看這則資料寫什麼，跟追蹤對象和論點無關。\n"  # i18n-ok
          "event 是這則資料主要在講下面「會議」清單裡的哪一場（會前的預期、決議內容、會後的解讀都算），填它的代號（v 開頭）；"  # i18n-ok
-         "只是順帶提到利率或央行、或講的不是清單裡的會議，填 null。清單是（沒有）時填 null。\n"  # i18n-ok
+         "點名某個機構的會議但沒寫確切日期的（例如「央行 12 月」「Fed 下次會議」），填清單裡那個機構、符合它說的時間、最接近的那一場；"  # i18n-ok
+         "台灣的新聞只寫「央行」時指台灣央行。"  # i18n-ok
+         "只是順帶提到利率或央行、講的是其他國家的央行（例如歐洲、日本），或講的不是清單裡的會議，填 null。清單是（沒有）時填 null。\n"  # i18n-ok
          "只輸出一個 JSON 物件，不要其他文字，格式：\n"  # i18n-ok
          '{"topic": "company",\n'
          ' "event": null,\n'

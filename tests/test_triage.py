@@ -479,8 +479,8 @@ class TriageTest(Base):
             self.assertEqual(triage.run_pending(self.app)["done"], 0)
 
     def test_rules_are_pinned(self):
-        self.assertEqual(triage.RULES_SHA256, "27af5d89000f6512697177f298e73145a7006bd47a6a78fccef624f4f76a820f")  # 改了 RULES 要換 PROMPT_VERSION
-        self.assertEqual(triage.PROMPT_VERSION, "triage-v3")
+        self.assertEqual(triage.RULES_SHA256, "b466f9558df391bcf0b0d5920e68dbf93d4e3187615949ef254e819f51bd6004")  # 改了 RULES 要換 PROMPT_VERSION
+        self.assertEqual(triage.PROMPT_VERSION, "triage-v4")
 
     # ---------- 主題（自動分類，ticket 176） ----------
     def test_topic_is_stored_and_listed_per_item(self):
@@ -511,7 +511,11 @@ class TriageTest(Base):
     # ---------- 大事月曆的會議（ticket 187） ----------
     MEETING_WEEK = datetime(2026, 12, 3, 2, 0, tzinfo=timezone.utc)  # 內建日期：FOMC 12/8–9（決議台北 12/10）、央行 12/17
 
-    def test_linking_is_off_until_a_sample_passes(self):
+    def test_linking_is_on_by_default(self):
+        self.assertTrue(triage.events.LINK_NEWS)  # ticket 190 的小樣本過了才打開
+
+    @mock.patch.object(triage.events, "LINK_NEWS", False)
+    def test_switched_off_linking_sends_no_candidates(self):
         item = self.add(self.MEETING_WEEK, title="（範例）Fed 下週利率會議前瞻")
         self.triage_round(self.answer(event="v1"))
         self.assertIn("會議：\n（沒有）", self.adapter.prompts[0][0])
@@ -528,7 +532,7 @@ class TriageTest(Base):
         self.assertIn('"event"', prompt.split("會議：")[0])  # 規則和格式裡有 event
         result = self.store.view(item)["result"]
         self.assertEqual((result["event"], result["event_candidates"], result["dropped"]["event"]),
-                         ("fomc-2026-12-09", ["fomc-2026-12-09", "cbc-2026-12-17"], 0))
+                         ("fomc-2026-12-09", ["fomc-2026-12-09", "cbc-2026-12-17", "fomc-2026-10-28"], 0))  # 10/29（台北）剛好 35 天
         self.assertEqual([e["id"] for e in result["entities"]], [self.company])  # 其他照用
 
     def test_event_is_repaired_by_the_program(self):
@@ -560,9 +564,19 @@ class TriageTest(Base):
         result = self.store.view(item)["result"]
         self.assertEqual((result["event"], result["event_candidates"]), (None, []))
 
+    def test_candidate_window_is_35_days_by_the_taipei_decision_day(self):
+        root = self.app.lib.root
+        tpe = timezone(timedelta(hours=8))
+        at35 = datetime(2026, 11, 5, 23, 59, tzinfo=tpe)  # 12/10（台北決議日）前 35 天
+        self.assertIn("fomc-2026-12-09", [e["id"] for e in triage.events.candidates(root, at35)])
+        at36 = datetime(2026, 11, 4, 23, 59, tzinfo=tpe)
+        ids = [e["id"] for e in triage.events.candidates(root, at36)]
+        self.assertNotIn("fomc-2026-12-09", ids)
+        self.assertIn("fomc-2026-10-28", ids)  # 前一場還在範圍內
+
     @mock.patch.object(triage.events, "LINK_NEWS", True)
     def test_far_from_any_meeting_gets_no_candidates(self):
-        item = self.add(datetime(2026, 2, 20, 2, 0, tzinfo=timezone.utc))  # 最近的是 1/28（決議台北 1/29）和 3/18–19，都超過 21 天
+        item = self.add(datetime(2025, 11, 1, 2, 0, tzinfo=timezone.utc))  # 內建月曆從 2026 年起，最近的 1/28（決議台北 1/29）超過 35 天
         self.triage_round(self.answer())
         self.assertIn("會議：\n（沒有）", self.adapter.prompts[0][0])
         self.assertEqual(self.store.view(item)["result"]["event_candidates"], [])

@@ -118,7 +118,7 @@ class RelatedNewsRouteTest(ApiTestCase):
 
     def test_routes(self):
         status, data = self.get(f"/api/calendar/news?event={FOMC}")
-        self.assertEqual((status, data), (200, {"event": FOMC, "enabled": False, "items": [], "total": 0}))
+        self.assertEqual((status, data), (200, {"event": FOMC, "enabled": True, "items": [], "total": 0}))
         status, data = self.get("/api/calendar/news?event=bad")
         self.assertEqual((status, data), (400, {"error": "bad event"}))
         status, data = self.post("/api/calendar/unrelated", {"item": "item0001", "event": FOMC})
