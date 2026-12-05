@@ -336,11 +336,23 @@ class ServeTest(ServeBase):
         path.rename(path.with_name("moved.sqlite3"))  # 連線關掉了：Windows 上開著的檔改不了名
 
     def test_startup_failure_releases_everything(self):
+        self._startup_failure_releases_everything()
+
+    def test_startup_failure_releases_everything_when_the_first_round_outlasts_the_stop_limit(self):
+        """#200：CI 慢的時候第一輪排程工作超過停止的時限；時限設 0 模擬，檢查照樣等它收工，不會誤判、也不會留著帳本。"""
+        with mock.patch.object(launch, "STOP_TIMEOUT", 0.0):
+            self._startup_failure_releases_everything()
+
+    def _startup_failure_releases_everything(self):
         with mock.patch.object(launch, "Presence", _watching_presence), \
                 mock.patch.object(launch, "write_json_atomic", side_effect=OSError("disk full")), \
                 self.assertRaises(OSError):
             launch.serve(port=0)
         app = self.apps[-1]
+        # 啟動失敗時照樣請排程停下；serve() 最多等 STOP_TIMEOUT 秒，CI 慢的時候第一輪工作會超過，
+        # 所以這裡跟 cleanup 一樣等它收工再檢查（#200，同 #196）
+        self.assertTrue(app.scheduler.stopping.is_set())
+        app.scheduler._thread.join(SCHEDULER_WAIT)
         self.assertFalse(app.scheduler._thread.is_alive())
         app.presence.thread.join(2)
         self.assertFalse(app.presence.thread.is_alive())
