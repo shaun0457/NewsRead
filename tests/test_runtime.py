@@ -17,10 +17,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from easyread import autostart, cli, config, instance, launch, presence, server
+from easyread import autostart, cli, config, instance, launch, ledger, presence, server
 from tests.test_presence import _ws_connect
 
 ROOT = Path(__file__).resolve().parents[1]
+SCHEDULER_WAIT = 30.0  # cleanup 等被丟下的排程工作最多幾秒：比帳本等鎖的上限（ledger.BUSY_MS，20 秒）長
 HOLD = """
 import sys, time
 sys.path.insert(0, sys.argv[2])
@@ -168,10 +169,17 @@ class ServeBase(unittest.TestCase):
         return bool(self.apps and getattr(self.apps[-1], "scheduler", None) and self.apps[-1].scheduler._thread)
 
     def stop(self, thread: threading.Thread, index: int) -> None:
-        shutdown = getattr(self.apps[index], "shutdown", None) if len(self.apps) > index else None
+        app = self.apps[index] if len(self.apps) > index else None
+        shutdown = getattr(app, "shutdown", None)
         if thread.is_alive() and shutdown:
             shutdown()
             thread.join(10)
+        # serve() 停止時最多等排程 STOP_TIMEOUT 秒，超過就丟下還在跑的工作，程序結束時由系統放掉它開著的檔。
+        # 測試在同一個程序裡，要等那個工作真的收工，暫存目錄裡的帳本才刪得掉（Windows 上開著的檔刪不掉，#196）。
+        worker = getattr(getattr(app, "scheduler", None), "_thread", None)
+        if worker is not None:
+            worker.join(SCHEDULER_WAIT)
+            self.assertFalse(worker.is_alive(), f"排程工作 {SCHEDULER_WAIT} 秒內沒有收工")
 
     @property
     def url(self) -> str:
@@ -298,6 +306,34 @@ class ServeTest(ServeBase):
         self.assertFalse((self.home / ".server.json").exists())
         with instance.InstanceLock(self.home / instance.LOCK_NAME) as lock:
             self.assertTrue(lock.acquire())  # 鎖放開了，可以再啟動
+
+    def test_cleanup_waits_for_a_job_left_running_with_the_ledger_open(self):
+        """#196：排程工作開著帳本卡過停止的時限時，停止照樣在時限內完成；cleanup 等它收工，帳本檔關掉了才刪暫存目錄。"""
+        held, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)  # 測試中途失敗也讓它收工
+
+        def slow_job():  # 像在新資料庫上卡住的那一步：連線開著，比停止的時限久
+            with ledger.shared(ledger.default_path(), create=True).read():
+                held.set()
+                release.wait(10)
+        with mock.patch.object(launch, "STOP_TIMEOUT", 0.2), \
+                mock.patch.object(launch, "Scheduler", partial(launch.Scheduler, tick=0.05)):
+            thread = self.start()
+            index = len(self.apps) - 1
+            worker = self.app.scheduler._thread
+            self.app.scheduler.add("slow", 3600, slow_job)
+            self.assertTrue(held.wait(10))
+            started = time.monotonic()
+            self.app.shutdown()
+            thread.join(10)
+        self.assertFalse(thread.is_alive())
+        self.assertLess(time.monotonic() - started, 4)  # 卡住的工作不拖住停止
+        self.assertTrue(worker.is_alive())  # 工作被丟下，帳本還開著
+        threading.Timer(0.5, release.set).start()
+        self.stop(thread, index)  # cleanup 用的同一個
+        self.assertFalse(worker.is_alive())
+        path = ledger.default_path()
+        path.rename(path.with_name("moved.sqlite3"))  # 連線關掉了：Windows 上開著的檔改不了名
 
     def test_startup_failure_releases_everything(self):
         with mock.patch.object(launch, "Presence", _watching_presence), \
