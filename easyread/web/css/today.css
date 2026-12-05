@@ -27,6 +27,7 @@ h2.section-title { font-size: 13px; }
 .noise-list .story { opacity: .8; padding-block: 10px; }
 .noise-list .story .t { font-size: 15px; }
 .empty .acts, .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.empty .acts { justify-content: center; }  /* 空狀態、載入失敗的文字置中，按鈕跟著置中（#212） */
 .btn.line { box-shadow: inset 0 0 0 1px var(--rule-2); }  /* 同 base.css；這頁沒載入 base.css */
 .imp { display: inline-grid; place-items: center; min-width: 26px; height: 22px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 700; color: #fff; white-space: nowrap; }
 .imp.h { background: var(--danger); } .imp.m { background: var(--warn); } .imp.l { background: var(--ink-3); }
