@@ -18,6 +18,8 @@ from html import unescape
 from pathlib import Path
 
 from . import fetch, ledger
+from .entities import EntityError
+from .i18n import tr
 from .log import log
 from .store import dir_lock, read_json, write_json_atomic
 
@@ -142,7 +144,9 @@ def cbc_releases(html: str) -> list[str]:
 
 # ---------- 存檔 ----------
 def _path(app) -> Path:
-    return Path(app.lib.root) / CALENDAR_FILE
+    """app（有 lib 的）或書庫根目錄（分類時只有 lib）。"""
+    root = app if isinstance(app, (str, Path)) else app.lib.root
+    return Path(root) / CALENDAR_FILE
 
 
 def _valid(ev) -> bool:
@@ -268,10 +272,12 @@ def refresh(app, now: datetime | None = None) -> dict:
 
 # ---------- API ----------
 PREFIX = "/api/calendar"
+NEWS_PATH = PREFIX + "/news"
+UNRELATED_PATH = PREFIX + "/unrelated"
 
 
 def handles(path: str) -> bool:
-    return path == PREFIX
+    return path in (PREFIX, NEWS_PATH)
 
 
 class QueryError(ValueError):
@@ -316,14 +322,139 @@ def news_counts(app, start: date, end: date) -> dict[str, int]:
     return counts
 
 
+def decision_day(e: dict) -> str:
+    """決議公布那天（台北日期）：Fed 美東下午公布，台灣已經是隔天凌晨；央行沒有決議時刻，用開會那天。"""
+    return datetime.fromisoformat(e["decision_at"]).astimezone(TAIPEI).date().isoformat() if e["decision_at"] else e["end"]
+
+
+# ---------- AI 分類的候選會議（ticket 187） ----------
+WINDOW_DAYS = 21                      # 新聞時間前後幾天內的會議算候選
+MAX_CANDIDATES = 6                    # 最多給 AI 幾個候選
+# 小樣本沒過門檻（2026-12-05，ticket 187）：分類先不送候選，月曆不顯示相關新聞。改回 True 前要再跑一次小樣本。
+LINK_NEWS = False
+EVENT_ID = re.compile(r"(fomc|cbc)-[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def candidates(where, at: datetime) -> list[dict]:
+    """這則新聞（時間 at）的候選會議：決議那天（台北）在前後 WINDOW_DAYS 天內的，依距離（同距離先 Fed）最多 MAX_CANDIDATES 個。
+    where 是 app 或書庫根目錄。"""
+    day = at.astimezone(TAIPEI).date()
+    near = []
+    for e in events(where):
+        gap = abs((date.fromisoformat(decision_day(e)) - day).days)
+        if gap <= WINDOW_DAYS:
+            near.append((gap, e["kind"] != "fomc", e["start"], e))
+    return [e for *_, e in sorted(near, key=lambda x: x[:3])][:MAX_CANDIDATES]
+
+
+def prompt_lines(cands: list[dict]) -> tuple[list[str], dict[str, str]]:
+    """給 AI 的會議清單（每行一個，代號 v1…）和代號對應的事件 id。"""
+    lines, refs = [], {}
+    for i, e in enumerate(cands, 1):
+        ref = f"v{i}"
+        refs[ref] = e["id"]
+        if e["kind"] == "fomc":
+            at = datetime.fromisoformat(e["decision_at"]).astimezone(TAIPEI)
+            text = (f"Fed 利率會議（FOMC），{e['start']}～{e['end']} 開會（美東），"  # i18n-ok 給 AI 的 prompt
+                    f"決議公布：台北 {at:%Y-%m-%d %H:%M}")  # i18n-ok
+        else:
+            text = f"台灣央行理監事聯席會議，{e['start']} 下午開會，會後公布決議"  # i18n-ok 給 AI 的 prompt
+        lines.append(f"{ref}｜{text}")  # i18n-ok 給 AI 的 prompt
+    return lines, refs
+
+
+# ---------- 相關新聞和「不相關」（ticket 187） ----------
+MAX_NEWS = 50                         # 一場會議最多列幾則
+MAX_SCAN = 500                        # 最多看幾則掛到這場會議的分類結果（含已刪、標了不相關的）
+MAX_UNRELATED = 50                    # 一則最多記幾場「不相關」的會議
+MAX_BODY = 1024                       # POST 本文上限（bytes）
+
+
+def _linked(app, event_id: str) -> list[tuple[str, str | None]]:
+    """最新一次分類掛到這場會議的資料 [(id, AI 給的主題)]，新分類的在前。讀不出來回空的。"""
+    path = Path(getattr(app, "ledger_path", None) or ledger.default_path())
+    if not path.exists():
+        return []
+    db = None
+    try:
+        db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=COUNT_TIMEOUT)
+        rows = db.execute("SELECT item_id, json_extract(body, '$.topic') FROM triage_results "
+                          "WHERE seq IN (SELECT MAX(seq) FROM triage_results GROUP BY item_id) "
+                          "AND json_extract(body, '$.event') = ? ORDER BY seq DESC LIMIT ?", (event_id, MAX_SCAN)).fetchall()
+    except sqlite3.Error as e:
+        log.warning("calendar related news failed %s", type(e).__name__)
+        return []
+    finally:
+        if db is not None:
+            db.close()
+    return [(i, t if isinstance(t, str) else None) for i, t in rows if isinstance(i, str)]
+
+
+def _news_row(ws, topic_ai: str | None) -> dict | None:
+    from . import triage  # triage 也 import 這裡：用到才載入
+    paper = ws.load("paper") or {}
+    meta = paper.get("meta") or {}
+    item = ws.load("item") or {}
+    found = triage.item_time(meta, item)
+    if found is None:
+        return None
+    ov = item.get("meta_override") or {}
+    title = lambda k: ov.get(k) or meta.get(k) or ""  # noqa: E731
+    return {"id": ws.id, "title_zh": title("title_zh"), "title_en": title("title_en"), "target": meta.get("target", ""),
+            "publisher": ov.get("publisher") or meta.get("publisher", ""), "at": ledger.iso(found[0]), "time_known": found[1],
+            "topic": item.get("topic") if item.get("topic") in triage.TOPICS else (topic_ai if topic_ai in triage.TOPICS else ""),
+            "reader_url": f"/read/{ws.id}"}
+
+
+def api_news(app, query: dict) -> dict:
+    """GET /api/calendar/news?event=<id>：AI 分類掛到這場會議、還在書庫裡、使用者沒標「不相關」的新聞，依時間新的在前，最多 MAX_NEWS 則。"""
+    event_id = query.get("event") or ""
+    if not EVENT_ID.fullmatch(event_id):
+        raise QueryError("event")
+    rows = []
+    for item_id, topic_ai in _linked(app, event_id):
+        ws = app.lib.ws(item_id)
+        if ws is None:
+            continue
+        try:
+            if event_id in ((ws.load("item") or {}).get("event_unrelated") or []):
+                continue
+            row = _news_row(ws, topic_ai)
+        except (OSError, ValueError) as e:  # 一則讀不出來就跳過，log 只記 ID 和錯誤類型
+            log.warning("calendar related news skipped %s %s", item_id, type(e).__name__)
+            continue
+        if row:
+            rows.append(row)
+    rows.sort(key=lambda r: r["at"], reverse=True)
+    return {"event": event_id, "enabled": LINK_NEWS, "items": rows[:MAX_NEWS], "total": len(rows)}
+
+
+def api_unrelated(app, data) -> dict:
+    """POST /api/calendar/unrelated {item, event}：使用者說這則跟這場會議無關。記在那則的 item.json，之後不再列在這場會議下。"""
+    if not isinstance(data, dict):
+        raise EntityError(tr("資料格式不對。"), "body")
+    item_id, event_id = data.get("item"), data.get("event")
+    if not isinstance(event_id, str) or not EVENT_ID.fullmatch(event_id):
+        raise EntityError(tr("沒有這場會議。"), "event")
+    ws = app.lib.ws(item_id) if isinstance(item_id, str) else None
+    if ws is None:
+        raise EntityError(tr("找不到這則資料。"), "item")
+
+    def add(item):
+        marks = [m for m in item.get("event_unrelated") or [] if isinstance(m, str) and m != event_id]
+        item["event_unrelated"] = (marks + [event_id])[-MAX_UNRELATED:]
+        return item["event_unrelated"]
+    return {"item": ws.id, "event": event_id, "event_unrelated": ws.update("item", add)}
+
+
 def api_get(app, query: dict, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(TAIPEI).date()
     start, end = _grid(query.get("month") or today.strftime("%Y-%m"))
     shown = []
     for e in events(app):
-        # 決議公布那天（台北日期）：Fed 美東下午公布，台灣已經是隔天凌晨；月曆把決議標在台灣的那一天
-        day = datetime.fromisoformat(e["decision_at"]).astimezone(TAIPEI).date().isoformat() if e["decision_at"] else e["end"]
+        # 月曆把 Fed 的決議標在台灣的那一天
+        day = decision_day(e)
         if min(e["start"], day) <= end.isoformat() and max(e["end"], day) >= start.isoformat():
             shown.append({**e, "decision_day": day})
     return {"month": query.get("month") or today.strftime("%Y-%m"), "start": start.isoformat(), "end": end.isoformat(),

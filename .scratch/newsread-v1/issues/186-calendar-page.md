@@ -4,7 +4,7 @@
 
 **Blocked by:** 無（AI 把新聞掛到會議上是 #187）
 
-**Status:** in-review
+**Status:** done
 
 - [x] 會議日期的來源：Fed 官網 FOMC 日程頁；央行新聞稿「…年中央銀行理監事聯席會議預定日期」
 - [x] 排程器每天抓一次，走 `fetch.fetch`（只連公開位址、逾時和大小上限）；解析結果存在書庫根目錄的 `.calendar-events.json`

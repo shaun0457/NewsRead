@@ -440,10 +440,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/calendar":  # 大事月曆（ticket 186）
             return self._page(WEB / "calendar.html")
         if events.handles(path):
+            query = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
-                return self._json(200, events.api_get(app, {k: v[0] for k, v in parse_qs(url.query).items()}))
-            except events.QueryError:
-                return self._json(400, {"error": "bad month"})
+                if path == events.NEWS_PATH:  # 會議的相關新聞（ticket 187）
+                    return self._json(200, events.api_news(app, query))
+                return self._json(200, events.api_get(app, query))
+            except events.QueryError as e:
+                return self._json(400, {"error": f"bad {e}"})
         if triage.handles(path):  # AI 分類的狀態和結果（ticket 14）
             return self._entities(lambda: triage.api_get(app, path), tr("這則還沒有排進 AI 分類。"))
         if feeds.handles(path):  # 新聞 RSS 清單和狀態（ticket 19）
@@ -665,6 +668,17 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, RecursionError):  # RecursionError：很深的巢狀 [[[…]]]
                 return self._json(400, {"error": tr("資料格式不對。")})
             return self._entities(lambda: entities.api_post(app, path, data))
+
+        if path == events.UNRELATED_PATH:  # 大事月曆：這則跟這場會議無關（ticket 187）
+            try:
+                body = self._body(events.MAX_BODY)
+            except ValueError:
+                return self._json(413, {"error": tr("資料太大。")})
+            try:
+                data = json.loads(body or b"{}")
+            except (ValueError, RecursionError):
+                return self._json(400, {"error": tr("資料格式不對。")})
+            return self._entities(lambda: events.api_unrelated(app, data))
 
         if today.handles(path):  # 今日新聞（ticket 15）：回傳 AI 的看法前會寫揭露紀錄，所以只走要 token 的 POST
             try:

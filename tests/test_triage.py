@@ -479,8 +479,8 @@ class TriageTest(Base):
             self.assertEqual(triage.run_pending(self.app)["done"], 0)
 
     def test_rules_are_pinned(self):
-        self.assertEqual(triage.RULES_SHA256, "70b0dc915259d6a0c1abc2704bbb24bfb63ef66f5784f5b215bd5e232785822c")  # 改了 RULES 要換 PROMPT_VERSION
-        self.assertEqual(triage.PROMPT_VERSION, "triage-v2")
+        self.assertEqual(triage.RULES_SHA256, "27af5d89000f6512697177f298e73145a7006bd47a6a78fccef624f4f76a820f")  # 改了 RULES 要換 PROMPT_VERSION
+        self.assertEqual(triage.PROMPT_VERSION, "triage-v3")
 
     # ---------- 主題（自動分類，ticket 176） ----------
     def test_topic_is_stored_and_listed_per_item(self):
@@ -507,6 +507,73 @@ class TriageTest(Base):
         self.assertEqual([e["id"] for e in result["entities"]], [self.company])  # 主題錯了，其他照用
         self.assertEqual(len(self.adapter.prompts), 1)  # 不重問
         self.assertEqual(triage.topics(self.app), {})  # 未分類
+
+    # ---------- 大事月曆的會議（ticket 187） ----------
+    MEETING_WEEK = datetime(2026, 12, 3, 2, 0, tzinfo=timezone.utc)  # 內建日期：FOMC 12/8–9（決議台北 12/10）、央行 12/17
+
+    def test_linking_is_off_until_a_sample_passes(self):
+        item = self.add(self.MEETING_WEEK, title="（範例）Fed 下週利率會議前瞻")
+        self.triage_round(self.answer(event="v1"))
+        self.assertIn("會議：\n（沒有）", self.adapter.prompts[0][0])
+        result = self.store.view(item)["result"]
+        self.assertEqual((result["event"], result["event_candidates"], result["dropped"]["event"]), (None, [], 0))
+
+    @mock.patch.object(triage.events, "LINK_NEWS", True)
+    def test_event_candidates_are_sent_and_the_pick_is_stored(self):
+        item = self.add(self.MEETING_WEEK, title="（範例）Fed 下週利率會議前瞻")
+        self.triage_round(self.answer(event="v1"))
+        prompt = self.adapter.prompts[0][0]
+        self.assertIn("會議：\nv1｜Fed 利率會議（FOMC），2026-12-08～2026-12-09 開會（美東），決議公布：台北 2026-12-10 03:00\n"
+                      "v2｜台灣央行理監事聯席會議，2026-12-17 下午開會，會後公布決議", prompt)
+        self.assertIn('"event"', prompt.split("會議：")[0])  # 規則和格式裡有 event
+        result = self.store.view(item)["result"]
+        self.assertEqual((result["event"], result["event_candidates"], result["dropped"]["event"]),
+                         ("fomc-2026-12-09", ["fomc-2026-12-09", "cbc-2026-12-17"], 0))
+        self.assertEqual([e["id"] for e in result["entities"]], [self.company])  # 其他照用
+
+    def test_event_is_repaired_by_the_program(self):
+        refs = {"v1": "fomc-2026-12-09", "v2": "cbc-2026-12-17"}
+        for raw, want in ((" V2 ", ("cbc-2026-12-17", 0)), (None, (None, 0)), ("null", (None, 0)), (" None", (None, 0))):
+            parsed = triage.parse(json.dumps({"topic": "macro", "event": raw}), [], {}, {}, refs)
+            self.assertEqual((parsed["event"], parsed["dropped"]["event"]), want, repr(raw))
+
+    @mock.patch.object(triage.events, "LINK_NEWS", True)
+    def test_a_bad_event_links_nothing_and_keeps_the_rest(self):
+        refs = {"v1": "fomc-2026-12-09"}
+        for data in ({"topic": "macro"}, {"event": "v9"}, {"event": 1}, {"event": ["v1"]}, {"event": "fomc-2026-12-09"},
+                     {"event": "v1 v2"}, {"event": "x" * 500}):
+            parsed = triage.parse(json.dumps(data), [], {}, {}, refs)
+            self.assertEqual((parsed["event"], parsed["dropped"]["event"]), (None, 1), repr(data)[:40])
+        item = self.add(self.MEETING_WEEK)
+        self.triage_round(self.answer(event="v7", topic="macro"))
+        result = self.store.view(item)["result"]
+        self.assertEqual((result["event"], result["dropped"]["event"], result["topic"]), (None, 1, "macro"))
+        self.assertEqual(len(self.adapter.prompts), 1)  # 不重問
+
+    @mock.patch.object(triage.events, "LINK_NEWS", True)
+    def test_no_candidates_means_no_event_even_if_the_model_names_one(self):
+        parsed = triage.parse(json.dumps({"event": "v1"}), [], {}, {}, {})
+        self.assertEqual((parsed["event"], parsed["dropped"]["event"]), (None, 0))
+        item = self.add(None)  # 發布時間不明：不給候選
+        self.triage_round(self.answer(event="v1"))
+        self.assertIn("會議：\n（沒有）", self.adapter.prompts[0][0])
+        result = self.store.view(item)["result"]
+        self.assertEqual((result["event"], result["event_candidates"]), (None, []))
+
+    @mock.patch.object(triage.events, "LINK_NEWS", True)
+    def test_far_from_any_meeting_gets_no_candidates(self):
+        item = self.add(datetime(2026, 2, 20, 2, 0, tzinfo=timezone.utc))  # 最近的是 1/28（決議台北 1/29）和 3/18–19，都超過 21 天
+        self.triage_round(self.answer())
+        self.assertIn("會議：\n（沒有）", self.adapter.prompts[0][0])
+        self.assertEqual(self.store.view(item)["result"]["event_candidates"], [])
+
+    @mock.patch.object(triage.events, "LINK_NEWS", True)
+    def test_unreadable_calendar_does_not_block_triage(self):
+        item = self.add(self.MEETING_WEEK)
+        with mock.patch.object(triage.events, "candidates", side_effect=OSError("disk")), self.assertLogs("easyread", "WARNING"):
+            self.triage_round(self.answer(event="v1"))
+        result = self.store.view(item)["result"]
+        self.assertEqual((self.store.view(item)["state"], result["event"]), ("done", None))
 
     def test_topics_use_the_latest_result(self):
         item = self.add(self.recent())

@@ -3421,5 +3421,15 @@
   "附經濟預測（SEP）": "With economic projections (SEP)",
   "顯示哪些會議": "Which meetings to show",
   "點月曆上的會議看詳情。": "Click a meeting on the calendar to see its details.",
-  "＝ 台灣 {time}": "= {time} Taiwan"
+  "＝ 台灣 {time}": "= {time} Taiwan",
+  "「{title}」和這場會議不相關，拿掉": "Remove “{title}”: not about this meeting",
+  "不相關": "Not related",
+  "已拿掉「{title}」": "Removed “{title}”",
+  "找不到這則資料。": "Can't find this item.",
+  "沒拿掉：": "Not removed: ",
+  "沒有這場會議。": "No such meeting.",
+  "相關新聞": "Related news",
+  "讀不到相關新聞：": "Couldn't load related news: ",
+  "讀取相關新聞…": "Loading related news…",
+  "還沒有新聞掛在這場會議下。新聞匯入後，AI 分類時會判斷它是不是在講這場會議（只看有發布時間的新聞）。": "No news is linked to this meeting yet. When news is imported, AI triage decides whether it is about this meeting (only news with a publish time)."
 }

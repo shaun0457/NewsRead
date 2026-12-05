@@ -214,6 +214,7 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
   - `entities` 每個 `{id, name, relation: bull | bear | neutral | noise, importance: high | mid | low | noise, noise_kind, confidence, reason}`；`theses` 每個 `{id, version, theme_id, relation: strengthens | weakens | related_no_change, grade, importance, noise_kind, confidence, reason}`。重要度和雜訊類別都是相對於那一個；`noise_kind` 只在重要度是 `noise` 時有值（`priced_in`、`rehash`、`no_new_info`、`unreliable`、`unrelated`、`short_term`）。
   - `points` 每個 `{text, cites: [{n, id, quote}], inferred}`：引述對不上原文的重點不列（算進 `dropped.points`）；`inferred: true` 是沒附出處的，畫面要標「AI 推論」。
   - `topic`（`triage-v2` 起，ticket 176）：這則資料的主題，`markets`、`company`、`industry`、`policy`、`macro`、`deals`、`personal`、`other` 其中一個。程式先修（去空白、轉小寫、中文名稱換成代號），還是不對就是 `null`、`dropped.topic = 1`，其他欄位照用，不重問。舊版的結果沒有這個欄位。
+  - `event`、`event_candidates`（`triage-v3` 起，ticket 187）：這則在講大事月曆的哪一場會議（事件 id，例如 `fomc-2026-12-09`，或 `null`）和送給 AI 的候選。候選由程式挑：只有發布時間已知的資料才有，決議那天（台北）在前後 21 天內的會議，依距離最多 6 個，代號 `v1`…。AI 回的代號程式先修（去空白、轉小寫、字串 `"null"` 當 null），還是不對就是 `null`、`dropped.event = 1`，其他欄位照用，不重問。沒有候選時一律 `null`。舊版的結果沒有這兩個欄位。目前候選沒開（`events.LINK_NEWS = False`，小樣本沒過門檻）：`event` 一律 `null`、`event_candidates` 一律 `[]`。
   - 結果就是 AI 對這則資料的看法：畫面顯示之前要先寫揭露紀錄，之後的判斷才不會被當成盲判。
 - **主題（自動分類，ticket 176）**：`GET /api/library` 每則的 `topic_ai` 是最新一次分類結果的 `topic`（沒有就是空字串），`topic` 是使用者自己放的（空字串 = 照 AI）。畫面用 `topic` 優先、沒有再用 `topic_ai`，兩個都沒有算「未分類」。`POST /api/p/{id}/item {topic}` 改使用者的主題，只收上面的代號或空字串，其他回 400。主題只是內容的類別，沒有方向、重要度、跟論點的關係，所以顯示主題不寫揭露紀錄（同規格「補判前的整理」）。資料庫讀不出來時 `topic_ai` 全是空字串，清單照常回傳。
 - `POST /api/triage/{資料 id}/retry`：重試失敗（或還在等）的分類，次數歸零、馬上排；已經完成的回 400。要帶 `X-Token`，body 最多 1 KB（內容不用）。
@@ -243,6 +244,8 @@ NewsRead 啟動時會將服務位址與 PID 寫入資料目錄下的 `.server.js
 - `events`：和 `start`～`end` 有重疊的會議，依開始日期排，每個 `{id, kind, start, end, decision_at, decision_day, sep, source}`。`kind` 是 `fomc`（Fed 利率會議）或 `cbc`（台灣央行理監事聯席會議）；`decision_at` 是 Fed 決議公布的時間（會議最後一天美東 14:00，帶時差），央行沒有決議時刻，是 `null`；`decision_day` 是決議公布那天的台北日期（央行是開會那天）；`sep` 是有沒有經濟預測；`source` 是日期的出處（https 網址）。
 - `news`：`{日期: 則數}`，那天發布的新聞則數（`item_days`：發布日期，時間不明的用匯入日期，台北時間；只算這個書庫裡還在的，丟進垃圾桶的不算，最多看 20000 筆紀錄）。資料庫還沒建或讀不出來時是空的。
 - `checked`：`{fomc, cbc}` 上次成功和官網對過的時間（ISO 8601）；還沒對過的沒有那個鍵，日期用內建的。
+- `GET /api/calendar/news?event=<事件 id>`（ticket 187）：最新一次分類掛到這場會議、還在這個書庫裡、使用者沒標「不相關」的新聞，依時間新的在前，最多 50 則（最多看 500 則掛上的分類結果）。回傳 `{event, enabled, items, total}`（`enabled` = AI 掛新聞有沒有開；沒開時月曆不顯示相關新聞欄），每則 `{id, title_zh, title_en, target, publisher, at, time_known, topic, reader_url}`；`topic` 是使用者放的主題，沒有就用 AI 的，都沒有是空字串。事件 id 格式不對回 400 `{"error": "bad event"}`。這是分類（跟主題一樣），不寫揭露紀錄。
+- `POST /api/calendar/unrelated`（要 `X-Token`，body 上限 1 KB）`{item, event}`：使用者說這則跟這場會議無關。記在那則的 `item.json` 的 `event_unrelated`（最多 50 場，重複按不重複記），之後不再列在這場會議下，重新分類掛到同一場也一樣。回傳 `{item, event, event_unrelated}`；事件 id 格式不對、找不到這則回 400 `{error, field}`（`event`、`item`、`body`）。
 - 會議日期由排程器每天抓一次（Fed 官網 FOMC 日程頁、央行新聞稿列表裡的「…年中央銀行理監事聯席會議預定日期」），存在書庫根目錄的 `.calendar-events.json`。抓不到、解析不出來時保留上次存的；那一年從來沒抓到過就用程式內建的日期。
 
 ## 4.68 新聞 RSS (`/api/feeds`)

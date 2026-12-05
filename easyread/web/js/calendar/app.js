@@ -11,7 +11,8 @@ window.PR = window.PR || {};
   const DAY_MS = 86400000;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => PR.esc(String(s == null ? "" : s));
-  const S = { month: "", data: null, picked: "", kinds: { fomc: true, cbc: true }, seq: 0 };
+  // news：每場會議的相關新聞（ticket 187）{事件 id: {state: loading | ok | error, items, total, error}}；換月份時清掉，重讀才看得到新掛上的
+  const S = { month: "", data: null, picked: "", kinds: { fomc: true, cbc: true }, seq: 0, news: {} };
 
   /* ---------- 日子（YYYY-MM-DD）的曆法計算 ---------- */
   const ymd = (s) => s.split("-").map(Number);
@@ -60,6 +61,17 @@ window.PR = window.PR || {};
     note: PR.t("每天右上角是那天發布的新聞則數（台灣時間；發布時間不明的算匯入那天）。會議日期每天自動和官網對一次。"),
     loadFailed: PR.t("載入不了月曆："),
     retry: PR.t("重試"),
+    related: PR.t("相關新聞"),
+    byAi: PR.t("AI 判斷"),
+    newsLoading: PR.t("讀取相關新聞…"),
+    newsFailed: PR.t("讀不到相關新聞："),
+    newsEmpty: PR.t("還沒有新聞掛在這場會議下。新聞匯入後，AI 分類時會判斷它是不是在講這場會議（只看有發布時間的新聞）。"),
+    unrelated: PR.t("不相關"),
+    unrelatedLabel: (title) => PR.t("「{title}」和這場會議不相關，拿掉", { title }),
+    unrelatedFailed: PR.t("沒拿掉："),
+    removed: (title) => PR.t("已拿掉「{title}」", { title }),
+    topics: { markets: PR.t("市場行情"), company: PR.t("公司與財報"), industry: PR.t("產業與科技"), policy: PR.t("政策與政治"),
+      macro: PR.t("總經與利率"), deals: PR.t("併購與資金"), personal: PR.t("理財與生活"), other: PR.t("其他") },
     loading: PR.t("載入中…"),
   });
 
@@ -116,7 +128,80 @@ window.PR = window.PR || {};
       : esc(t.cbcWhen(fmtDay(e.start)));
     const tags = (e.sep ? '<span class="chip">' + esc(t.sep) + "</span>" : "") + '<span class="chip">' + esc(t.left(left)) + "</span>";
     return kind + "<h2>" + esc(e.kind === "fomc" ? t.fomcName(m) : t.cbcName(m)) + "</h2>" +
-      '<div class="when">' + when + "</div>" + '<div class="tags">' + tags + "</div>" + sourceHtml(D, e);
+      '<div class="when">' + when + "</div>" + '<div class="tags">' + tags + "</div>" + newsHtml(e) + sourceHtml(D, e);
+  }
+
+  /* ---------- 相關新聞（ticket 187） ---------- */
+  const READER = /^\/read\/[A-Za-z0-9_-]{4,64}$/;
+  const fmtNewsTime = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(loc(), { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); };
+  const newsTitle = (i) => (PR.titles ? PR.titles(i).main : i.title_zh || i.title_en || "");
+
+  function newsRow(i) {
+    const t = T();
+    const title = newsTitle(i);
+    const meta = [i.publisher, fmtNewsTime(i.at), t.topics[i.topic] || ""].filter(Boolean).join(" · ");
+    const link = READER.test(i.reader_url || "") ? '<a href="' + esc(i.reader_url) + '">' + esc(title) + "</a>" : esc(title);
+    return '<li><div class="cal-news-text">' + link + '<div class="meta">' + esc(meta) + "</div></div>" +
+      '<button type="button" class="btn line cal-unrelated" data-unrelated="' + esc(i.id) + '" aria-label="' + esc(t.unrelatedLabel(title)) + '">' +
+      esc(t.unrelated) + "</button></li>";
+  }
+
+  function newsHtml(e) {
+    const t = T();
+    const N = S.news[e.id];
+    if (N && N.state === "ok" && !N.enabled) return "";  // AI 掛新聞還沒開（ticket 187 小樣本沒過門檻）
+    const count = N && N.state === "ok" ? '<span class="count">' + esc(t.news(N.total)) + "</span>" : "";
+    let body;
+    if (!N || N.state === "loading") body = '<p class="note">' + esc(t.newsLoading) + "</p>";
+    else if (N.state === "error") body = '<p class="note">' + esc(t.newsFailed) + esc(N.error) + ' <button class="btn line" type="button" data-news-retry>' + esc(t.retry) + "</button></p>";
+    else if (!N.items.length) body = '<p class="note">' + esc(t.newsEmpty) + "</p>";
+    else body = '<ul class="cal-news-list" role="list">' + N.items.map(newsRow).join("") + "</ul>";
+    return '<section class="cal-news" aria-labelledby="calNewsTitle"><div class="cal-news-head"><h3 id="calNewsTitle" tabindex="-1">' + esc(t.related) +
+      '</h3><span class="chip">' + esc(t.byAi) + '</span><span class="spacer"></span>' + count + "</div>" + body + "</section>";
+  }
+
+  /* 選到的會議的相關新聞：每場只讀一次（讀失敗可以重試），讀回來時還選著它才重畫側欄 */
+  async function ensureNews(id) {
+    if (!id || S.news[id]) return;
+    S.news[id] = { state: "loading" };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    try {
+      const d = await PR.api("/api/calendar/news?event=" + encodeURIComponent(id), { signal: ctrl.signal });
+      const items = Array.isArray(d && d.items) ? d.items : [];
+      S.news[id] = { state: "ok", enabled: !(d && d.enabled === false), items, total: Math.max(Number(d && d.total) || 0, items.length) };
+    } catch (e) {
+      S.news[id] = { state: "error", error: (e && e.message) || "" };
+    } finally {
+      clearTimeout(timer);
+    }
+    if (S.picked === id && S.data) renderSide();
+  }
+
+  /* 「不相關」：伺服器記下之後才從清單拿掉；焦點移到下一則的「不相關」（沒有就上一則、再沒有就標題） */
+  async function markUnrelated(btn) {
+    const event = S.picked;
+    const N = S.news[event];
+    const id = btn.dataset.unrelated;
+    if (!N || N.state !== "ok" || btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await PR.api("/api/calendar/unrelated", { method: "POST", body: { item: id, event } });
+    } catch (e) {
+      btn.disabled = false;
+      if (PR.toast) PR.toast(T().unrelatedFailed + ((e && e.message) || ""));
+      return;
+    }
+    const at = N.items.findIndex((x) => x.id === id);
+    if (at < 0) return;
+    const [gone] = N.items.splice(at, 1);
+    N.total = Math.max(0, N.total - 1);
+    if (S.picked !== event) return;
+    renderSide();
+    const rest = document.querySelectorAll("[data-unrelated]");
+    const next = rest[Math.min(at, rest.length - 1)] || $("#calNewsTitle");
+    if (next) next.focus();
+    $("#calStatus").textContent = T().removed(newsTitle(gone));
   }
 
   function sourceHtml(D, e) {
@@ -138,6 +223,11 @@ window.PR = window.PR || {};
     return (next || mine[mine.length - 1] || {}).id || "";
   }
 
+  function renderSide() {
+    $("#calSide").innerHTML = sideHtml(S.data);
+    ensureNews(S.picked);
+  }
+
   function render() {
     const D = S.data;
     const [y, m] = ymd(S.month);
@@ -145,16 +235,16 @@ window.PR = window.PR || {};
     document.title = T().title(y, m) + " · NewsRead";
     if (!D) return;
     $("#calGrid").innerHTML = gridHtml(D);
-    $("#calSide").innerHTML = sideHtml(D);
     $("#calNote").textContent = T().note;
+    renderSide();
   }
 
   async function load(month) {
     const my = ++S.seq;
     S.month = month;
     S.data = null;
+    S.news = {};
     render();
-    $("#calStatus").textContent = T().loading;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try {
@@ -184,6 +274,12 @@ window.PR = window.PR || {};
       return load(n === 0 ? (S.data ? monthOf(S.data.today) : localMonth()) : shiftMonth(S.month, n));
     }
     if (ev.target.closest("[data-retry]")) return load(S.month);
+    if (ev.target.closest("[data-news-retry]")) {
+      delete S.news[S.picked];
+      return renderSide();
+    }
+    const off = ev.target.closest("[data-unrelated]");
+    if (off) return markUnrelated(off);
     const pill = ev.target.closest("[data-ev]");
     if (pill) {
       S.picked = pill.dataset.ev;

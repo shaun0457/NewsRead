@@ -20,7 +20,17 @@ const DECEMBER = {
   checked: { fomc: "2026-12-05T02:00:00+00:00" },
 };
 
-function setup({ href = "http://127.0.0.1/calendar?month=2026-12", api, timers = { setTimeout, clearTimeout } } = {}) {
+const NEWS = {
+  event: "fomc-2026-12-09", total: 2, items: [
+    { id: "item0002", title_zh: "（範例）美債殖利率在 Fed 會議前走升", title_en: "", publisher: "範例財經", at: "2026-12-04T08:20:00Z",
+      time_known: true, topic: "markets", reader_url: "/read/item0002" },
+    { id: "item0001", title_zh: "（範例）Fed 會前：市場押注按兵不動", title_en: "", publisher: "Example Wire", at: "2026-12-03T02:00:00Z",
+      time_known: true, topic: "macro", reader_url: "/read/item0001" },
+  ],
+};
+
+// api：月曆本身；newsApi：相關新聞（預設每場都回 NEWS 的複本）；post：「不相關」
+function setup({ href = "http://127.0.0.1/calendar?month=2026-12", api, newsApi, post, timers = { setTimeout, clearTimeout } } = {}) {
   const nodes = new Map();
   const node = (sel) => {
     if (!nodes.has(sel)) nodes.set(sel, { innerHTML: "", textContent: "" });
@@ -28,11 +38,21 @@ function setup({ href = "http://127.0.0.1/calendar?month=2026-12", api, timers =
   };
   const listeners = {};
   const calls = [];
+  const newsCalls = [];
+  const posts = [];
   const focused = [];
+  const toasts = [];
   const PR = {
     t: (s, values = {}) => s.replace(/\{(\w+)\}/g, (m, key) => values[key] ?? m),
     esc: (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
-    api: async (url, opts) => { calls.push(url); return api ? api(url, opts) : structuredClone(DECEMBER); },
+    titles: (i) => ({ main: i.title_zh || i.title_en }),
+    toast: (msg) => toasts.push(msg),
+    api: async (url, opts = {}) => {
+      if (opts.method === "POST") { posts.push({ url, body: opts.body }); return post ? post(url, opts) : { ok: true }; }
+      if (url.startsWith("/api/calendar/news")) { newsCalls.push(url); return newsApi ? newsApi(url, opts) : structuredClone(NEWS); }
+      calls.push(url);
+      return api ? api(url, opts) : structuredClone(DECEMBER);
+    },
   };
   const replaced = [];
   const context = {
@@ -40,7 +60,11 @@ function setup({ href = "http://127.0.0.1/calendar?month=2026-12", api, timers =
     document: {
       readyState: "complete",
       title: "",
-      querySelector: (sel) => (sel.startsWith("[data-ev=") ? { focus: () => focused.push(sel) } : node(sel)),
+      querySelector: (sel) => (sel.startsWith("[data-ev=") ? { focus: () => focused.push(sel) } : sel === "#calNewsTitle" ? { focus: () => focused.push(sel) } : node(sel)),
+      // 側欄現在的「不相關」按鈕（從 innerHTML 讀出來）
+      querySelectorAll: (sel) => sel === "[data-unrelated]"
+        ? [...node("#calSide").innerHTML.matchAll(/data-unrelated="([^"]+)"/g)].map((m) => ({ focus: () => focused.push("unrelated:" + m[1]) }))
+        : [],
       addEventListener: (name, fn) => { listeners[name] = fn; },
     },
     location: { href },
@@ -54,7 +78,7 @@ function setup({ href = "http://127.0.0.1/calendar?month=2026-12", api, timers =
     return key in attrs ? { dataset: attrs, checked: attrs.checked } : null;
   } });
   return {
-    PR, node, calls, replaced, focused, context,
+    PR, node, calls, newsCalls, posts, toasts, replaced, focused, context,
     click: (attrs) => listeners.click({ target: target(attrs) }),
     toggle: (kind, checked) => listeners.change({ target: { closest: (sel) => (sel.includes("data-kind") ? { dataset: { kind }, checked } : null) } }),
   };
@@ -196,4 +220,94 @@ test("伺服器一直不回：20 秒後放棄，顯示重試；計時器有清�
   await tick();
   assert.match(s.node("#calGrid").innerHTML, /載入不了月曆：逾時/);
   assert.deepEqual(cleared, [1]);
+});
+
+test("相關新聞：選到的會議讀一次，新的在前，標題連到閱讀器，媒體、時間、主題", async () => {
+  const s = setup();
+  await tick();
+  await tick();
+  assert.deepEqual(s.newsCalls, ["/api/calendar/news?event=fomc-2026-12-09"]);
+  const side = s.node("#calSide").innerHTML;
+  assert.match(side, /<h3 id="calNewsTitle" tabindex="-1">相關新聞<\/h3><span class="chip">AI 判斷<\/span>/);
+  assert.match(side, /2 則/);
+  assert.ok(side.indexOf("item0002") < side.indexOf("item0001"));
+  assert.match(side, /<a href="\/read\/item0002">（範例）美債殖利率在 Fed 會議前走升<\/a><div class="meta">範例財經 · [^<]*12\/4[^<]* · 市場行情<\/div>/);
+  assert.match(side, /aria-label="「（範例）Fed 會前：市場押注按兵不動」和這場會議不相關，拿掉"/);
+  s.click({ ev: "cbc-2026-12-17" });
+  await tick();
+  s.click({ ev: "fomc-2026-12-09" });
+  await tick();
+  assert.deepEqual(s.newsCalls, ["/api/calendar/news?event=fomc-2026-12-09", "/api/calendar/news?event=cbc-2026-12-17"]);  // 讀過的不再讀
+});
+
+test("沒有相關新聞時說明怎麼會有", async () => {
+  const s = setup({ newsApi: () => ({ items: [], total: 0 }) });
+  await tick();
+  await tick();
+  assert.match(s.node("#calSide").innerHTML, /還沒有新聞掛在這場會議下/);
+});
+
+test("AI 掛新聞沒開時不顯示相關新聞欄", async () => {
+  const s = setup({ newsApi: () => ({ enabled: false, items: [], total: 0 }) });
+  await tick();
+  await tick();
+  const side = s.node("#calSide").innerHTML;
+  assert.doesNotMatch(side, /cal-news|相關新聞|還沒有新聞掛在/);
+  assert.match(side, /Fed 利率會議/);  // 會議本身照樣顯示
+});
+
+test("「不相關」：記下之後才拿掉，焦點到下一則，狀態列說拿掉了哪則", async () => {
+  const s = setup();
+  await tick();
+  await tick();
+  await s.click({ unrelated: "item0002" });
+  assert.deepEqual(JSON.parse(JSON.stringify(s.posts)), [{ url: "/api/calendar/unrelated", body: { item: "item0002", event: "fomc-2026-12-09" } }]);
+  const side = s.node("#calSide").innerHTML;
+  assert.doesNotMatch(side, /item0002/);
+  assert.match(side, /1 則/);
+  assert.deepEqual(s.focused, ["unrelated:item0001"]);
+  assert.equal(s.node("#calStatus").textContent, "已拿掉「（範例）美債殖利率在 Fed 會議前走升」");
+  await s.click({ unrelated: "item0001" });
+  assert.match(s.node("#calSide").innerHTML, /還沒有新聞掛在這場會議下/);
+  assert.deepEqual(s.focused, ["unrelated:item0001", "#calNewsTitle"]);  // 最後一則拿掉：焦點回標題
+});
+
+test("「不相關」沒記成功：清單不動，提示原因", async () => {
+  const s = setup({ post: () => { throw new Error("找不到這則資料。"); } });
+  await tick();
+  await tick();
+  await s.click({ unrelated: "item0002" });
+  assert.match(s.node("#calSide").innerHTML, /item0002/);
+  assert.deepEqual(s.toasts, ["沒拿掉：找不到這則資料。"]);
+});
+
+test("相關新聞讀不到：顯示原因和重試；連結只接受閱讀器網址", async () => {
+  let fail = true;
+  const evil = structuredClone(NEWS);
+  evil.items[0].reader_url = "javascript:alert(1)";
+  evil.items[0].title_zh = "<img src=x onerror=1>";
+  const s = setup({ newsApi: () => { if (fail) throw new Error("逾時"); return evil; } });
+  await tick();
+  await tick();
+  assert.match(s.node("#calSide").innerHTML, /讀不到相關新聞：逾時 <button class="btn line" type="button" data-news-retry>/);
+  fail = false;
+  s.click({ news: "" });
+  await tick();
+  await tick();
+  const side = s.node("#calSide").innerHTML;
+  assert.equal(s.newsCalls.length, 2);
+  assert.doesNotMatch(side, /javascript:|<img/);
+  assert.match(side, /&lt;img src=x onerror=1&gt;/);
+});
+
+test("換月份重讀相關新聞（之後才掛上的看得到）", async () => {
+  const s = setup();
+  await tick();
+  await tick();
+  s.click({ step: "1" });
+  await tick();
+  s.click({ step: "-1" });
+  await tick();
+  await tick();
+  assert.equal(s.newsCalls.filter((u) => u.endsWith("fomc-2026-12-09")).length, 2);
 });

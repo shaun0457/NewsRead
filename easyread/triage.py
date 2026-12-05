@@ -28,12 +28,12 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import ai_engines, article_ask, entities, ledger, narratives, quota_guard, textitem
+from . import ai_engines, article_ask, entities, events, ledger, narratives, quota_guard, textitem
 from .entities import EntityError, NotFound
 from .i18n import tr
 from .log import log
 
-PROMPT_VERSION = "triage-v2"  # v2：加了主題 topic（ticket 176）
+PROMPT_VERSION = "triage-v3"  # v2：加了主題 topic（ticket 176）；v3：加了會議 event（ticket 187）
 TASK = "triage"
 SOURCE = "triage"
 IMPORTANCE = ("high", "mid", "low", "noise")
@@ -143,8 +143,11 @@ RULES = ("你是新聞分類助手。讀下面這一則資料，判斷它跟使�
          "policy（監管、法規、出口管制、聽證、選舉）、macro（央行、利率、通膨、經濟數據）、"  # i18n-ok
          "deals（併購、IPO、募資、大額交易）、personal（個人理財、消費、人物故事）、other（以上都不是）。"  # i18n-ok
          "主題只看這則資料寫什麼，跟追蹤對象和論點無關。\n"  # i18n-ok
+         "event 是這則資料主要在講下面「會議」清單裡的哪一場（會前的預期、決議內容、會後的解讀都算），填它的代號（v 開頭）；"  # i18n-ok
+         "只是順帶提到利率或央行、或講的不是清單裡的會議，填 null。清單是（沒有）時填 null。\n"  # i18n-ok
          "只輸出一個 JSON 物件，不要其他文字，格式：\n"  # i18n-ok
          '{"topic": "company",\n'
+         ' "event": null,\n'
          ' "entities": [{"ref": "e1", "importance": "high", "noise_kind": null, "relation": "bull", "confidence": "mid", "reason": "…"}],\n'
          ' "theses": [{"ref": "t1", "relation": "strengthens", "grade": "B", "importance": "mid", "noise_kind": null, "confidence": "mid", "reason": "…"}],\n'
          ' "points": [{"text": "…", "cites": [{"p": 1, "quote": "…"}]}]}\n\n')
@@ -241,12 +244,14 @@ def _article(paras: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def build_prompt(meta: dict, paras: list[dict], entity_lines: list[str], thesis_lines: list[str]) -> str:
+def build_prompt(meta: dict, paras: list[dict], entity_lines: list[str], thesis_lines: list[str],
+                 event_lines: list[str] | None = None) -> str:
     title = meta.get("title_en") or ""
     publisher = meta.get("publisher") or ""
     return (RULES
             + "追蹤對象：\n" + ("\n".join(entity_lines) or "（沒有）") + "\n\n"  # i18n-ok
             + "論點：\n" + ("\n".join(thesis_lines) or "（沒有）") + "\n\n"  # i18n-ok
+            + "會議：\n" + ("\n".join(event_lines or []) or "（沒有）") + "\n\n"  # i18n-ok
             + (f"資料標題：{title}\n" if title else "")  # i18n-ok
             + (f"來源：{publisher}\n" if publisher else "")  # i18n-ok
             + "資料全文（¶ 是段號）：\n" + (_article(paras) or "（這則沒有正文）"))  # i18n-ok
@@ -294,13 +299,33 @@ def _topic(raw) -> str | None:
     return value if value in TOPICS else None
 
 
-def parse(text: str, paras: list[dict], entity_refs: dict, thesis_refs: dict) -> dict:
-    """拆成 {entities, theses, points, dropped}。不是 JSON 物件丟 TriageError；個別不合格的條目丟掉並計數。"""
+def _event(data: dict, refs: dict[str, str]) -> tuple[str | None, int]:
+    """AI 選的會議 → (事件 id 或 None, 不合格算 1)。沒有候選時不看。程式先修：去空白、轉小寫、字串的 "null" 當 null；
+    缺少、型別不對、代號不在清單：不掛，算不合格（不重問，理由同主題）。"""
+    if not refs:
+        return None, 0
+    if "event" not in data:
+        return None, 1
+    raw = data["event"]
+    if raw is None:
+        return None, 0
+    if isinstance(raw, str):
+        value = raw.strip().lower()[:20]
+        if value in ("null", "none"):
+            return None, 0
+        if value in refs:
+            return refs[value], 0
+    return None, 1
+
+
+def parse(text: str, paras: list[dict], entity_refs: dict, thesis_refs: dict, event_refs: dict | None = None) -> dict:
+    """拆成 {topic, event, entities, theses, points, dropped}。不是 JSON 物件丟 TriageError；個別不合格的條目丟掉並計數。"""
     data = _json_object(text)
-    dropped = {"entities": 0, "theses": 0, "points": 0, "topic": 0}
+    dropped = {"entities": 0, "theses": 0, "points": 0, "topic": 0, "event": 0}
     topic = _topic(data.get("topic"))
     if topic is None:  # 不重問：重問是整則再分類一次，會在只能新增的帳本裡再寫一次判斷；放「未分類」讓使用者自己放
         dropped["topic"] = 1
+    event, dropped["event"] = _event(data, event_refs or {})
     out_e, seen = [], set()
     for raw in data.get("entities") if isinstance(data.get("entities"), list) else []:
         ref = raw.get("ref") if isinstance(raw, dict) else None
@@ -343,7 +368,7 @@ def parse(text: str, paras: list[dict], entity_refs: dict, thesis_refs: dict) ->
             dropped["points"] += 1
             continue
         points.append({"text": text_, "cites": good, "inferred": False})
-    return {"topic": topic, "entities": out_e, "theses": out_t, "points": points, "dropped": dropped}
+    return {"topic": topic, "event": event, "entities": out_e, "theses": out_t, "points": points, "dropped": dropped}
 
 
 # ---------- 讀寫 ----------
@@ -456,6 +481,15 @@ class Store:
         t_lines, t_refs = _thesis_lines(theses, {e["id"]: e["name"] for e in ents})
         return e_lines, e_refs, t_lines, t_refs, ents
 
+    @staticmethod
+    def _events(lib, at: datetime) -> tuple[list[str], dict[str, str]]:
+        """大事月曆的候選會議（ticket 187）。讀不到月曆不擋分類：這則就不給候選。"""
+        try:
+            return events.prompt_lines(events.candidates(lib.root, at))
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            log.warning("AI 分類讀不到大事月曆 %s", type(e).__name__)
+            return [], {}
+
     def triage(self, lib, item_id: str, content_hash: str, attempts: int, engine, cancel=None) -> str:
         """分類一則。回傳 done / paused（沒有 AI、暫停、服務在關、限流：這一輪停下）/ pending（失敗，排了下一次）/
         failed（到上限）/ deferred（發布時間還沒到）/ stale（內容換了，這次作廢）/ skipped（不是文章）。"""
@@ -482,11 +516,12 @@ class Store:
                 return self._defer(item_id, content_hash, at)
             return self._fail(item_id, content_hash, attempts, "BAD_TIME")
         e_lines, e_refs, t_lines, t_refs, ents = self._context()
-        prompt = build_prompt(meta, paras, e_lines, t_lines)
+        v_lines, v_refs = self._events(lib, at) if time_known and events.LINK_NEWS else ([], {})
+        prompt = build_prompt(meta, paras, e_lines, t_lines, v_lines)
         try:
             res = engine.run(TASK, prompt, prompt_version=PROMPT_VERSION, trigger="background", source=SOURCE, json_mode=True,
                              cancel=cancel, tools=False)
-            parsed = parse(res.get("text") or "", paras, e_refs, t_refs)
+            parsed = parse(res.get("text") or "", paras, e_refs, t_refs, v_refs)
         except ai_engines.AIError as e:
             if e.code in PAUSE_CODES:
                 return "paused"
@@ -502,6 +537,7 @@ class Store:
                 task=TASK, prompt_version=version, decided_at=decided_at,
                 items=[{"id": item_id, "hash": content_hash, "published_at": when}],
                 theses=[{"id": t["id"], "version": str(t["version"]), "hash": t["hash"]} for t in t_refs.values()])
+            parsed["event_candidates"] = list(v_refs.values())
             return self._write(item_id, content_hash, parsed, who, version, res, manifest, when, decided_at, time_known, ents)
         except (ValueError, EntityError, NotFound, sqlite3.Error) as e:
             log.warning("AI 分類寫入失敗 item=%s %s", item_id, type(e).__name__)
@@ -523,7 +559,8 @@ class Store:
         common = {"item": item_id, "retrospective": retro, "time_unknown": not time_known, "blind": None,
                   "engine": res.get("engine") or "", "model": res.get("model") or "", "prompt_version": version,
                   "content_hash": content_hash}
-        body = {"topic": parsed["topic"], "entities": parsed["entities"], "theses": parsed["theses"], "points": parsed["points"],
+        body = {"topic": parsed["topic"], "event": parsed["event"], "event_candidates": parsed.get("event_candidates", []),
+                "entities": parsed["entities"], "theses": parsed["theses"], "points": parsed["points"],
                 "dropped": parsed["dropped"], "retrospective": retro, "time_unknown": not time_known,
                 "importance": _top([*parsed["entities"], *parsed["theses"]]), "judgments": [], "evidence": [], "linked": []}
         with self.index.write() as db:
