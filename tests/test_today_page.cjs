@@ -345,6 +345,9 @@ test("a failed row can be retried; the button is named after the title", () => {
   assert.match(html, /<article class="story" data-i="0" data-id="f1">/);
   assert.match(html, /<div class="why muted failed">分類失敗 · <button type="button" class="linkish" data-act="retry-item" data-id="f1">重試<span class="sr-only" data-no-i18n>：&lt;i&gt;失敗&lt;\/i&gt;<\/span><\/button><\/div>/);
   assert.match(X.rowHtml(failed, undefined, 0, { ...base(), retrying: "f1" }), /data-id="f1" aria-disabled="true">/);
+  // #208：另一則在重試時，這一則的按鈕也標成不能按
+  assert.match(X.rowHtml(failed, undefined, 0, { ...base(), retrying: "other" }), /data-id="f1" aria-disabled="true">/);
+  assert.doesNotMatch(X.rowHtml(failed, undefined, 0, { ...base(), retrying: null }), /aria-disabled/);
   assert.match(X.rowHtml(failed, undefined, 0, { ...base(), retryFailed: "f1" }), /<\/button> <span class="retry-failed">重試沒有成功，等一下再試一次。<\/span>/);
   assert.doesNotMatch(X.rowHtml({ ...failed, state: "pending" }), /retry-item/);
 });
@@ -366,6 +369,11 @@ test("with nothing tracked, a card above the list says why and links to add one"
   assert.ok(html.indexOf("tracked-hint") < html.indexOf("section-title"));
   assert.match(X.viewHtml({ ...S, items: [], total: 0, counts: { low: 1 } }), /tracked-hint[\s\S]*這個篩選沒有資料/);  // 篩選沒有資料：照樣說明
   assert.doesNotMatch(X.viewHtml({ ...S, items: [], total: 0, counts: {} }), /tracked-hint/);  // 今天沒有資料：空狀態已經有「新增追蹤對象」
+  // #208：今天沒有新資料、只有較早發布的那幾則：說明卡放在空狀態上面
+  const old = { id: "old1", title: "x", at: "2026-11-10T03:05:00+00:00", state: "done", importance: "none", top: null };
+  const earlierOnly = X.viewHtml({ ...S, items: [], total: 0, counts: {}, earlier: [old], earlierTotal: 1 });
+  assert.ok(earlierOnly.indexOf("tracked-hint") > -1 && earlierOnly.indexOf("tracked-hint") < earlierOnly.indexOf("今天還沒有資料"));
+  assert.doesNotMatch(X.viewHtml({ ...S, tracked: 2, items: [], total: 0, counts: {}, earlier: [old], earlierTotal: 1 }), /tracked-hint/);
   for (const tracked of [3, null, undefined]) assert.doesNotMatch(X.viewHtml({ ...S, tracked }), /tracked-hint/);  // 舊伺服器沒有這欄：不顯示
   assert.doesNotMatch(X.viewHtml({ ...S, status: "error", error: "server" }), /tracked-hint/);
 });

@@ -22,6 +22,7 @@ h2.section-title { font-size: 13px; }
 .tracked-hint p { margin: 0; line-height: 1.6; color: var(--ink-2); }
 .story .why.failed { color: var(--danger); }
 .story .why .linkish { font-size: inherit; }
+.story .why .linkish[aria-disabled="true"] { color: var(--ink-3); cursor: default; text-decoration: none; }  /* 另一則在重試（#208） */
 .noise-group > summary { cursor: pointer; list-style-position: inside; }
 .noise-list .story { opacity: .8; padding-block: 10px; }
 .noise-list .story .t { font-size: 15px; }
