@@ -447,6 +447,48 @@ class TodayEarlierTest(TodayBase):
         self.assertEqual((data["earlier"], data["earlier_total"], data["truncated"]), ([], 0, False))
 
 
+class TodayTrackedTest(TodayBase):
+    """#198：有幾個追蹤對象（0 時畫面說明為什麼沒有重要度），和每則的主題。"""
+
+    def test_tracked_counts_every_entity_the_ai_compares_against(self):
+        self.assertEqual(self.build()["tracked"], 3)  # 公司、已封存的公司、題材：分類都拿來比對
+        self.sql("DELETE FROM entities")
+        self.assertEqual(self.build()["tracked"], 0)
+        self.sql("DROP TABLE entities")  # 表還沒建：當成 0，不讓這頁失敗
+        self.assertEqual(self.build()["tracked"], 0)
+        self.assertEqual(today._empty("2026-11-12", today.DEFAULT_LEVELS, 50)["tracked"], 0)
+
+    def test_a_locked_database_is_an_error_not_zero_tracked(self):
+        with mock.patch.object(today, "_tracked", side_effect=sqlite3.OperationalError("database is locked")), \
+                self.assertRaises(sqlite3.OperationalError):
+            self.build()
+        broken = mock.MagicMock()
+        broken.index.read.return_value.__enter__.return_value.execute.side_effect = [
+            mock.Mock(fetchone=lambda: (1,)), sqlite3.OperationalError("database is locked")]
+        with self.assertRaises(sqlite3.OperationalError):
+            today._tracked(broken)
+
+    def test_topic_is_the_users_when_set_otherwise_the_ais(self):
+        item = self.add(ago(2), text="主題範例新聞內容。\n\n第二段（範例）。", title="主題範例")
+        self.triage_round(self.answer(topic="policy", entities=[], theses=[], points=[]))
+        waiting = self.item(None)  # 分類完之後才加：留在待分類
+        rows = {r["id"]: r for r in self.build()["items"]}
+        self.assertEqual((rows[item]["topic"], rows[item]["topic_by"], rows[item]["top"]), ("policy", "ai", None))
+        self.assertEqual((rows[waiting]["topic"], rows[waiting]["topic_by"]), ("", ""))  # 還沒分類、使用者也沒放
+        self.app.lib.ws(item).patch_item({"topic": "macro"})
+        row = next(r for r in self.build()["items"] if r["id"] == item)
+        self.assertEqual((row["topic"], row["topic_by"]), ("macro", "user"))
+        self.app.lib.ws(item).patch_item({"topic": "sports"})  # 不在清單裡的：照 AI 的
+        row = next(r for r in self.build()["items"] if r["id"] == item)
+        self.assertEqual((row["topic"], row["topic_by"]), ("policy", "ai"))
+
+    def test_an_ai_topic_outside_the_list_is_no_topic(self):
+        item = self.item("high")
+        self.sql("UPDATE triage_results SET body=json_set(body, '$.topic', 'sports') WHERE item_id=?", item)
+        row = self.build()["items"][0]
+        self.assertEqual((row["topic"], row["topic_by"]), ("", ""))
+
+
 class TodayApiTest(ApiTestCase):
     def make_app(self):
         self.base_case = TodayBase("setUp")

@@ -96,7 +96,12 @@ def _judgments(raw, extra: tuple[str, ...] = ()) -> list[dict]:
 
 def _clean(body: dict) -> dict:
     return {"entities": _judgments(body.get("entities")), "theses": _judgments(body.get("theses"), ("grade", "theme_id")),
-            "retrospective": bool(body.get("retrospective"))}
+            "retrospective": bool(body.get("retrospective")), "topic": _topic(body.get("topic"))}
+
+
+def _topic(raw) -> str:
+    """主題：分類的那八個之一（triage.TOPICS）；舊結果沒有、格式不對的當成沒有（空字串）。"""
+    return raw if isinstance(raw, str) and raw in triage.TOPICS else ""
 
 
 def _pool(result: dict) -> list[tuple[str, dict]]:
@@ -114,7 +119,16 @@ def _linked(result: dict) -> set[str]:
 def _empty(date: str, levels, limit: int) -> dict:
     return {"date": date, "tz": "Asia/Taipei", "levels": list(levels), "limit": limit, "items": [], "total": 0, "more": False,
             "truncated": False, "counts": {level: 0 for level in LEVELS}, "entities": [], "pending": 0, "triage_block": None,
-            "earlier": [], "earlier_total": 0}
+            "earlier": [], "earlier_total": 0, "tracked": 0}
+
+
+def _tracked(s) -> int:
+    """有幾個追蹤對象：分類拿來比對的那些（含題材和已封存的，同 triage 的 entities.list(include_archived=True)）。
+    0 時畫面說明為什麼每則都沒有重要度（#198）。表還沒建當成 0；其他資料庫錯誤照樣丟出去（不默默顯示「還沒有追蹤對象」）。"""
+    with s.index.read() as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entities'").fetchone():
+            return 0
+        return int(db.execute("SELECT count(*) FROM entities").fetchone()[0])
 
 
 def _triage_block(app, engine) -> dict | None:
@@ -188,7 +202,9 @@ def _item(lib, item_id: str) -> dict | None:
             "title_zh": str(shown.get("title_zh") or ""), "title_en": str(shown.get("title_en") or ""),
             "target": str(shown.get("target") or ""),
             # 原文本來就是中文（簡體轉繁體也算）：只有一行標題，不把原文當副標題
-            "same_language": bool(meta.get("same_language"))}
+            "same_language": bool(meta.get("same_language")),
+            # 使用者自己放的主題（資料庫的主題，ticket 176）優先，沒有才用 AI 的（#198）
+            "topic_user": _topic(item.get("topic"))}
 
 
 def _scan_earlier(s, lib, today) -> tuple[list[dict], bool]:
@@ -349,7 +365,7 @@ def build(app, query: dict, engine=None) -> dict:
     return {"date": today.isoformat(), "tz": "Asia/Taipei", "levels": list(levels), "limit": limit,
             "items": [_row(i, claims, detail_names) for i in shown],
             "total": len(matching), "more": len(matching) > len(shown), "truncated": truncated, "counts": counts, "entities": ents,
-            "pending": pending, "triage_block": block,
+            "pending": pending, "triage_block": block, "tracked": _tracked(s),
             "earlier": [_row(i, claims, detail_names) for i in shown_earlier], "earlier_total": len(matching_earlier)}
 
 
@@ -363,6 +379,10 @@ def _row(item: dict, claims: dict[str, str], detail_names: dict[str, dict]) -> d
     row["reader_url"] = f"/read/{item['id']}"
     row["sources"] = [{"id": m["id"], "publisher": m["publisher"], "at": ledger.iso(m["at"]), "time_known": m["time_known"],
                        "reader_url": f"/read/{m['id']}"} for m in item["members"]]
+    # 主題：使用者放的優先，沒有才用 AI 的；topic_by 讓畫面分得出是誰放的（#198）
+    topic_ai = result["topic"] if result else ""
+    row["topic"], row["topic_by"] = (item["topic_user"], "user") if item.get("topic_user") else \
+        (topic_ai, "ai") if topic_ai else ("", "")
     row.update(stale=False, top=None, entities=[], theses=[], retrospective=False)
     if result:
         row["stale"] = result.get("_state_hash") not in (None, result.get("_hash"))

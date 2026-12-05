@@ -18,14 +18,23 @@ window.PR = window.PR || {};
   const noTools = (S) => !!(S && S.triageBlock && S.triageBlock.reason === "no_tools");
 
   const T = () => ({
-    levels: { high: PR.t("高"), mid: PR.t("中"), low: PR.t("低"), noise: PR.t("雜訊"), none: PR.t("未分類") },
-    groups: { high: PR.t("重要"), mid: PR.t("值得看"), low: PR.t("次要"), noise: PR.t("AI 判為雜訊"), none: PR.t("還沒有 AI 看法") },
+    levels: { high: PR.t("高"), mid: PR.t("中"), low: PR.t("低"), noise: PR.t("雜訊"), none: PR.t("沒有重要度") },
+    badges: { none: PR.t("無") },  /* 徽章放不下「沒有重要度」：畫短的，念的還是完整的（#198） */
+    groups: { high: PR.t("重要"), mid: PR.t("值得看"), low: PR.t("次要"), noise: PR.t("AI 判為雜訊"), none: PR.t("沒有重要度") },
+    groupHints: { none: PR.t("等 AI 分類、分類失敗，或跟你的追蹤對象都無關") },
     relations: { bull: PR.t("偏多"), bear: PR.t("偏空"), neutral: PR.t("中性"), noise: PR.t("雜訊"),
                  strengthens: PR.t("加強"), weakens: PR.t("削弱"), related_no_change: PR.t("有關但不改變") },
     noise: { priced_in: PR.t("已反映"), rehash: PR.t("舊聞重炒"), no_new_info: PR.t("沒有新資訊"),
              unreliable: PR.t("來源不可靠"), unrelated: PR.t("無關"), short_term: PR.t("短期波動") },
     confidence: { low: PR.t("低"), mid: PR.t("中"), high: PR.t("高") },
-    states: { pending: PR.t("等待 AI 分類"), failed: PR.t("分類失敗"), done: PR.t("沒有相關的追蹤對象或論點") },
+    states: { pending: PR.t("等待 AI 分類"), failed: PR.t("分類失敗"), done: PR.t("分類時跟你的追蹤對象都無關") },
+    topics: { markets: PR.t("市場行情"), company: PR.t("公司與財報"), industry: PR.t("產業與科技"), policy: PR.t("政策與政治"),
+              macro: PR.t("總經與利率"), deals: PR.t("併購與資金"), personal: PR.t("理財與生活"), other: PR.t("其他") },
+    topicAi: (topic) => PR.t("AI 主題：{topic} · 分類時跟你的追蹤對象都無關", { topic }),
+    topicMine: (topic) => PR.t("主題：{topic} · 分類時跟你的追蹤對象都無關", { topic }),
+    retryFailed: PR.t("重試沒有成功，等一下再試一次。"),
+    trackedTitle: PR.t("還沒有追蹤對象，所以 AI 還沒辦法排重要度"),
+    trackedBody: PR.t("重要度是相對你追蹤的公司、題材判斷的。加幾個你關心的（例如台積電、NVIDIA、AI 伺服器），之後分類的新聞就會排出高、中、低，並寫出為什麼。現在先照 AI 判斷的主題看。"),
     pendingNoTools: PR.t("等待 AI 分類：分類要 Claude Code、API key 或本機模型"),
     blocked: (n, engines) => PR.t("有 {n} 則等著分類，但現在沒有能分類的引擎：{engines} 可以閱讀和翻譯，不支援分類。分類要 Claude Code、API key 或本機模型。", { n, engines }),
     blockedNone: (n) => PR.t("有 {n} 則等著分類，但現在沒有能分類的引擎。分類要 Claude Code、API key 或本機模型。", { n }),
@@ -113,8 +122,32 @@ window.PR = window.PR || {};
       { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Taipei" });
   }
 
-  function badge(level, tx) {
-    return `<span class="imp ${own(BADGE, level) ? BADGE[level] : "u"}">${esc(label(tx.levels, level))}</span>`;
+  /* inHeading：組標題裡緊接著就是完整名稱，短徽章只給眼睛看 */
+  function badge(level, tx, inHeading) {
+    const cls = own(BADGE, level) ? BADGE[level] : "u", name = label(tx.levels, level);
+    if (!own(tx.badges, level)) return `<span class="imp ${cls}">${esc(name)}</span>`;
+    const short = esc(tx.badges[level]);
+    return inHeading ? `<span class="imp ${cls}" aria-hidden="true">${short}</span>`
+      : `<span class="imp ${cls}" title="${esc(name)}"><span aria-hidden="true">${short}</span><span class="sr-only">${esc(name)}</span></span>`;
+  }
+
+  /* 選擇器裡的屬性值：資料 ID 只有英數和 _-:.，保險起見照樣跳脫 */
+  const q = (s) => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(String(s)) : String(s).replace(/["\\]/g, "\\$&"));
+
+  /* 沒有 AI 看法的那則寫出原因：等分類、分類失敗，或分類完了但跟追蹤對象都無關（寫出主題，#198） */
+  function stateText(item, tx, S) {
+    if (item.state === "pending" && noTools(S)) return tx.pendingNoTools;
+    if (item.state === "done" && own(tx.topics, item.topic)) return (item.topic_by === "user" ? tx.topicMine : tx.topicAi)(tx.topics[item.topic]);
+    return label(tx.states, item.state);
+  }
+
+  /* 分類失敗的那則可以重試（#198）；按鈕的名稱帶標題，螢幕閱讀器的按鈕清單分得出是哪一則 */
+  function retryHtml(item, tx, S, title) {
+    if (item.state !== "failed") return "";
+    const busy = S && S.retrying === item.id ? ' aria-disabled="true"' : "";
+    const failed = S && S.retryFailed === item.id ? ` <span class="retry-failed">${esc(tx.retryFailed)}</span>` : "";
+    return ` · <button type="button" class="linkish" data-act="retry-item" data-id="${esc(item.id)}"${busy}>${esc(tx.retry)}`
+      + `<span class="sr-only" data-no-i18n>：${esc(title)}</span></button>${failed}`;  // i18n-ok：標點
   }
 
   function judgeLine(j, tx, withGrade) {
@@ -172,9 +205,6 @@ window.PR = window.PR || {};
                   item.preview_only ? `<span class="chip warn">${esc(tx.preview)}</span>` : "",
                   item.stale ? `<span class="chip warn">${esc(tx.stale)}</span>` : "",
                   item.retrospective ? `<span class="chip">${esc(tx.retro)}</span>` : ""].filter(Boolean).join("");
-    const why = item.top
-      ? `<div class="why"><b>${esc(tx.ai)}</b><span data-no-i18n>${esc(item.top.reason)}</span></div>`
-      : `<div class="why muted">${esc(item.state === "pending" && noTools(S) ? tx.pendingNoTools : label(tx.states, item.state))}</div>`;
     const ents = (item.entities || []).filter((e) => e.noise_kind !== "unrelated").slice(0, 6)
       .map((e) => `<span class="chip entity" data-no-i18n>${esc(e.name || e.id)}</span>`).join("");
     const top = item.top ? `<span class="chip ai">${esc(tx.ai)}${esc(label(tx.relations, item.top.relation))}·${esc(label(tx.confidence, item.top.confidence))}</span>` : "";
@@ -182,7 +212,10 @@ window.PR = window.PR || {};
     // 主標題和資料庫一樣挑：英文新聞翻好後中文在上、原文在下（ticket 161）；副標題和主標題一樣、或原文本來就是中文（簡體轉繁體）就不顯示
     const tt = PR.titles && (item.title_zh || item.title_en) ? PR.titles(item) : { main: item.title, sub: "" };
     const sub = tt.sub && tt.sub !== tt.main && !item.same_language ? `<div class="t-sub" lang="${esc(tt.subLang || "")}" data-no-i18n>${esc(tt.sub)}</div>` : "";
-    return `<article class="story"${at}><div class="aside">${badge(item.importance, tx)}</div>`
+    const why = item.top
+      ? `<div class="why"><b>${esc(tx.ai)}</b><span data-no-i18n>${esc(item.top.reason)}</span></div>`
+      : `<div class="why muted${item.state === "failed" ? " failed" : ""}">${esc(stateText(item, tx, S))}${retryHtml(item, tx, S, tt.main)}</div>`;
+    return `<article class="story"${at} data-id="${esc(item.id)}"><div class="aside">${badge(item.importance, tx)}</div>`
       + `<div class="t"><a href="${esc(readerHref(item.id))}" data-no-i18n>${esc(tt.main)}</a>${sub}</div>`
       + `<div class="meta">${meta}</div>${sourcesHtml(item, tx, date)}${why}`
       + (ents || top ? `<div class="ents">${ents}${top}</div>` : "") + detailHtml(item, tx) + `</article>`;
@@ -208,7 +241,8 @@ window.PR = window.PR || {};
       if (!items.length) continue;
       const n = Math.max(Number(counts[level]) || 0, items.length);
       const count = n > items.length ? tx.countShownOf(n, items.length) : tx.countOf(n);
-      const title = `${badge(level, tx)} ${esc(tx.groups[level])} <span class="count">${esc(count)}</span>`;
+      const hint = own(tx.groupHints, level) ? tx.groupHints[level] + " · " : "";
+      const title = `${badge(level, tx, true)} ${esc(tx.groups[level])} <span class="count">${esc(hint + count)}</span>`;
       const rows = items.map((i) => rowHtml(i, tx, index++, S)).join("");
       h += level === "noise"
         ? `<details class="group noise-group" data-id="${NOISE_GROUP}"><summary class="section-title">${title}</summary><div class="card noise-list">${rows}</div></details>`
@@ -228,6 +262,13 @@ window.PR = window.PR || {};
       + `<div class="card">${list.map((i) => rowHtml(i, tx, null, S, true)).join("")}</div></section>`;
   }
 
+  /* 還沒有追蹤對象（#198）：重要度是相對追蹤對象判斷的，沒有時每則都在「沒有重要度」，先說為什麼、怎麼辦 */
+  function trackedHtml(S, tx) {
+    if (S.tracked !== 0) return "";
+    return `<article class="banner info tracked-hint" aria-labelledby="trackedHint"><div><h2 id="trackedHint">${esc(tx.trackedTitle)}</h2>`
+      + `<p>${esc(tx.trackedBody)}</p></div><footer><a class="btn sm" href="/entities">${esc(tx.emptyEntities)}</a></footer></article>`;
+  }
+
   function listHtml(S, tx) {
     const all = LEVELS.reduce((n, l) => n + (Number((S.counts || {})[l]) || 0), 0);
     const earlier = earlierHtml(S, tx);
@@ -237,9 +278,9 @@ window.PR = window.PR || {};
           + `<p class="acts"><a class="btn sm" href="/entities">${esc(tx.emptyEntities)}</a>`
           + `<button type="button" class="btn sm line" data-act="paste">${esc(tx.emptyPaste)}</button></p></div>` + earlier;
       }
-      return `<div class="empty"><p>${esc(tx.noMatch)}</p></div>` + earlier;
+      return trackedHtml(S, tx) + `<div class="empty"><p>${esc(tx.noMatch)}</p></div>` + earlier;
     }
-    let h = `<p class="muted shown">${esc(tx.shownOf(S.items.length, S.total))}</p>${groupsHtml(S, tx)}`;
+    let h = trackedHtml(S, tx) + `<p class="muted shown">${esc(tx.shownOf(S.items.length, S.total))}</p>${groupsHtml(S, tx)}`;
     if (S.more) {
       h += S.limit < MAX_LIMIT
         ? `<p><button type="button" class="btn ghost" data-act="more"${S.busy ? ' aria-disabled="true"' : ""}>${esc(tx.more)}</button></p>`
@@ -286,7 +327,7 @@ window.PR = window.PR || {};
   /* ---------- 頁面 ---------- */
   const S = { status: "loading", levels: DEFAULT_LEVELS.slice(), entity: "", limit: PAGE, items: [], counts: {}, entities: [],
               total: 0, more: false, truncated: false, date: "", busy: false, error: null, pending: 0, triageBlock: null,
-              earlier: [], earlierTotal: 0 };
+              earlier: [], earlierTotal: 0, tracked: null, retrying: null, retryFailed: null };
   let seq = 0;
 
   function find(view, focus) {
@@ -309,7 +350,7 @@ window.PR = window.PR || {};
     const day = PR.$("#day");
     if (day) day.textContent = S.status === "ready" && S.date ? T().dayOf(S.date) : "";
     const live = PR.$("#todayStatus");
-    if (live) live.textContent = S.status === "ready" ? T().shownOf(S.items.length, S.total) : "";
+    if (live) live.textContent = S.status !== "ready" ? "" : S.retryFailed ? T().retryFailed : T().shownOf(S.items.length, S.total);
     const el = view.querySelector ? find(view, focus) : null;
     if (!el) return;
     const fold = el.closest ? el.closest("details") : null;
@@ -333,7 +374,8 @@ window.PR = window.PR || {};
                          entities: Array.isArray(data.entities) ? data.entities : [], total: data.total || 0, more: !!data.more,
                          truncated: !!data.truncated, date: data.date || "", status: "ready", error: null,
                          pending: Number(data.pending) || 0, triageBlock: data.triage_block || null,
-                         earlier: Array.isArray(data.earlier) ? data.earlier : [], earlierTotal: Number(data.earlier_total) || 0 });
+                         earlier: Array.isArray(data.earlier) ? data.earlier : [], earlierTotal: Number(data.earlier_total) || 0,
+                         tracked: data.tracked == null ? null : Number(data.tracked), retryFailed: null });
       if (S.entity && !S.entities.some((e) => e.id === S.entity)) {  // 選的對象這次沒資料：名稱沿用上一次的，不顯示 ID
         const old = (before || []).find((e) => e.id === S.entity);
         S.entities = S.entities.concat({ id: S.entity, name: old ? old.name : S.entity, count: 0 });
@@ -370,6 +412,7 @@ window.PR = window.PR || {};
       Object.assign(S, { levels: DEFAULT_LEVELS.slice(), entity: "", limit: PAGE });
       return load(false, "input[data-level]");
     }
+    if (act === "retry-item") return retryItem(b.dataset.id);
     if (act === "paste") { if (PR.openIngest) PR.openIngest(""); return; }
     if (act === "more" && !S.busy) {
       const first = S.items.length;  // 新載入的第一則：焦點放在它的標題
@@ -378,8 +421,31 @@ window.PR = window.PR || {};
     }
   }
 
+  /* 分類失敗的那則重試（POST /api/triage/<id>/retry，等最多 timeoutMs）：成功就重新載入（那則變成等待分類），
+     焦點放到它的標題；已經分類完或不在了（400、404）也重新載入看現況；其他失敗留在按鈕上，寫出沒成功 */
+  async function retryItem(id) {
+    if (!id || S.retrying) return;
+    const button = `[data-act=retry-item][data-id="${q(id)}"]`;
+    S.retrying = id; S.retryFailed = null;
+    render(button);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), PR.today.timeoutMs);
+    let ok = true;
+    try {
+      await PR.api("/api/triage/" + encodeURIComponent(id) + "/retry", { method: "POST", body: {}, signal: ctrl.signal });
+      if (ctrl.signal.aborted) throw new Error("timeout");
+    } catch (e) {
+      ok = !ctrl.signal.aborted && !!e && (e.status === 400 || e.status === 404);
+    } finally {
+      clearTimeout(timer);
+    }
+    S.retrying = null;
+    if (!ok) { S.retryFailed = id; render(button); return; }
+    return load(true, [`.story[data-id="${q(id)}"] .t a`, "input[data-level]"]);
+  }
+
   PR.today = { params, toggleLevel, nextLimit, readerHref, errorKind, rowHtml, detailHtml, sourcesHtml, earlierHtml, viewHtml, focusFor,
-               load, onChange, onClick, state: S, timeoutMs: TIMEOUT_MS, DEFAULT_LEVELS, PAGE, MAX_LIMIT };
+               load, onChange, onClick, retryItem, trackedHtml, state: S, timeoutMs: TIMEOUT_MS, DEFAULT_LEVELS, PAGE, MAX_LIMIT };
 
   document.addEventListener("DOMContentLoaded", () => {
     const view = PR.$("#view");

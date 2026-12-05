@@ -16,6 +16,12 @@ h2.section-title { font-size: 13px; }
 .group.earlier .section-title { flex-wrap: wrap; }
 .group.earlier .hint { font-weight: 400; color: var(--ink-3); }
 .group.earlier .hint::before { content: "— "; }
+.tracked-hint { flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 18px; }  /* 還沒有追蹤對象（#198） */
+.tracked-hint > div { flex: 1 1 320px; }
+.tracked-hint h2 { font-size: 15px; margin: 0 0 4px; color: var(--ink); }
+.tracked-hint p { margin: 0; line-height: 1.6; color: var(--ink-2); }
+.story .why.failed { color: var(--danger); }
+.story .why .linkish { font-size: inherit; }
 .noise-group > summary { cursor: pointer; list-style-position: inside; }
 .noise-list .story { opacity: .8; padding-block: 10px; }
 .noise-list .story .t { font-size: 15px; }

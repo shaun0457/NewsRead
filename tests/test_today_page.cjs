@@ -73,7 +73,7 @@ test("detail lists the judgment against every thesis, then every entity", () => 
 test("unclassified rows say why there is no AI view and have no detail", () => {
   const html = X.rowHtml({ id: "p1", title: "等待中", at: "2026-11-12T01:00:00+00:00", state: "pending", importance: "none", top: null, entities: [], theses: [] });
   assert.match(html, /等待 AI 分類/);
-  assert.match(html, /class="imp u">未分類</);
+  assert.match(html, /class="imp u" title="沒有重要度"><span aria-hidden="true">無<\/span><span class="sr-only">沒有重要度<\/span><\/span>/);
   assert.doesNotMatch(html, /<details/);
   assert.match(X.rowHtml({ id: "f1", title: "x", at: "", state: "failed", importance: "none", top: null }), /分類失敗/);
 });
@@ -327,6 +327,111 @@ test("news added today but published earlier gets its own section after today's 
   const filtered = X.viewHtml({ ...base(), counts: { low: 2 }, earlier: [old], earlierTotal: 1 });
   assert.ok(filtered.indexOf("這個篩選沒有資料") < filtered.indexOf("今天加進來、較早發布的"));
   assert.doesNotMatch(X.viewHtml({ ...base(), items: [ITEM], total: 1, counts: { high: 1 } }), /較早發布/);
+});
+
+/* ---------- #198：還沒有追蹤對象、沒有重要度的說明、主題、重試 ---------- */
+test("a classified row with no relation says the topic, and who set it", () => {
+  const done = { id: "d1", title: "x", at: "2026-11-12T01:00:00+00:00", state: "done", importance: "none", top: null, entities: [], theses: [] };
+  assert.match(X.rowHtml({ ...done, topic: "policy", topic_by: "ai" }), /<div class="why muted">AI 主題：政策與政治 · 分類時跟你的追蹤對象都無關<\/div>/);
+  assert.match(X.rowHtml({ ...done, topic: "macro", topic_by: "user" }), /<div class="why muted">主題：總經與利率 · 分類時跟你的追蹤對象都無關<\/div>/);
+  assert.match(X.rowHtml({ ...done, topic: "", topic_by: "" }), /<div class="why muted">分類時跟你的追蹤對象都無關<\/div>/);
+  assert.match(X.rowHtml({ ...done, topic: "toString", topic_by: "ai" }), /<div class="why muted">分類時跟你的追蹤對象都無關<\/div>/);
+  assert.doesNotMatch(X.rowHtml({ ...done, state: "pending", topic: "policy" }), /主題/);  // 主題只在分類完、跟追蹤對象無關時寫
+});
+
+test("a failed row can be retried; the button is named after the title", () => {
+  const failed = { id: "f1", title: "<i>失敗</i>", at: "", state: "failed", importance: "none", top: null };
+  const html = X.rowHtml(failed, undefined, 0, { ...base() });
+  assert.match(html, /<article class="story" data-i="0" data-id="f1">/);
+  assert.match(html, /<div class="why muted failed">分類失敗 · <button type="button" class="linkish" data-act="retry-item" data-id="f1">重試<span class="sr-only" data-no-i18n>：&lt;i&gt;失敗&lt;\/i&gt;<\/span><\/button><\/div>/);
+  assert.match(X.rowHtml(failed, undefined, 0, { ...base(), retrying: "f1" }), /data-id="f1" aria-disabled="true">/);
+  assert.match(X.rowHtml(failed, undefined, 0, { ...base(), retryFailed: "f1" }), /<\/button> <span class="retry-failed">重試沒有成功，等一下再試一次。<\/span>/);
+  assert.doesNotMatch(X.rowHtml({ ...failed, state: "pending" }), /retry-item/);
+});
+
+test("the no-importance group says what it holds, and its short badge is only for the eye", () => {
+  const waiting = { id: "p1", title: "x", at: "2026-11-12T01:00:00+00:00", state: "pending", importance: "none", top: null };
+  const html = X.viewHtml({ ...base(), items: [waiting], total: 1, counts: { none: 1 } });
+  assert.match(html, /<h2 class="section-title"><span class="imp u" aria-hidden="true">無<\/span> 沒有重要度 <span class="count">等 AI 分類、分類失敗，或跟你的追蹤對象都無關 · 共 1 則<\/span><\/h2>/);
+  assert.match(html, /<input type="checkbox" data-level="none" checked> 沒有重要度 /);
+  assert.match(X.viewHtml({ ...base(), items: [ITEM], total: 1, counts: { high: 1 } }), /<span class="imp h">高<\/span> 重要 <span class="count">共 1 則<\/span>/);
+});
+
+test("with nothing tracked, a card above the list says why and links to add one", () => {
+  const waiting = { id: "p1", title: "x", at: "2026-11-12T01:00:00+00:00", state: "pending", importance: "none", top: null };
+  const S = { ...base(), items: [waiting], total: 1, counts: { none: 1 }, tracked: 0 };
+  const html = X.viewHtml(S);
+  assert.match(html, /<article class="banner info tracked-hint" aria-labelledby="trackedHint"><div><h2 id="trackedHint">還沒有追蹤對象，所以 AI 還沒辦法排重要度<\/h2><p>重要度是相對你追蹤的公司、題材判斷的。/);
+  assert.match(html, /<footer><a class="btn sm" href="\/entities">新增追蹤對象<\/a><\/footer><\/article>/);
+  assert.ok(html.indexOf("tracked-hint") < html.indexOf("section-title"));
+  assert.match(X.viewHtml({ ...S, items: [], total: 0, counts: { low: 1 } }), /tracked-hint[\s\S]*這個篩選沒有資料/);  // 篩選沒有資料：照樣說明
+  assert.doesNotMatch(X.viewHtml({ ...S, items: [], total: 0, counts: {} }), /tracked-hint/);  // 今天沒有資料：空狀態已經有「新增追蹤對象」
+  for (const tracked of [3, null, undefined]) assert.doesNotMatch(X.viewHtml({ ...S, tracked }), /tracked-hint/);  // 舊伺服器沒有這欄：不顯示
+  assert.doesNotMatch(X.viewHtml({ ...S, status: "error", error: "server" }), /tracked-hint/);
+});
+
+test("tracked is read from the response; a missing value is not zero", async () => {
+  let reply = { items: [], counts: {}, tracked: 0 };
+  const { P } = page(() => Promise.resolve(reply));
+  await P.load();
+  assert.equal(P.state.tracked, 0);
+  reply = { items: [], counts: {} };
+  await P.load();
+  assert.equal(P.state.tracked, null);
+});
+
+const retryClick = (id) => ({ target: { closest: () => ({ dataset: { act: "retry-item", id } }) } });
+
+test("retrying a failed row posts to the triage retry, reloads and moves focus to its title", async () => {
+  const { P, calls, focused } = page((opts, n) => Promise.resolve(n === 1 ? {} : { items: [], counts: {} }));
+  await P.onClick(retryClick("f1"));
+  assert.deepEqual(calls.map((c) => [c.p, c.opts.method]), [["/api/triage/f1/retry", "POST"], ["/api/today", "POST"]]);
+  assert.equal(focused[0], '[data-act=retry-item][data-id="f1"]');  // 送出時焦點留在按鈕上
+  assert.equal(focused.at(-1), '.story[data-id="f1"] .t a');
+  assert.deepEqual([P.state.retrying, P.state.retryFailed], [null, null]);
+});
+
+test("a retry that is already done or gone just reloads; other failures stay on the button", async () => {
+  for (const status of [400, 404]) {
+    const r = page((opts, n) => (n === 1 ? Promise.reject(Object.assign(new Error("x"), { status })) : Promise.resolve({ items: [], counts: {} })));
+    await r.P.onClick(retryClick("f1"));
+    assert.equal(r.calls.length, 2, String(status));
+    assert.equal(r.P.state.retryFailed, null);
+  }
+  for (const error of [Object.assign(new Error("C:/secret"), { status: 500 }), Object.assign(new Error("bad token"), { status: 403 }), new Error("offline")]) {
+    const r = page(() => Promise.reject(error));
+    r.P.state.status = "ready";
+    await r.P.onClick(retryClick("f1"));
+    assert.equal(r.calls.length, 1);  // 不重新載入：那則還是失敗，按鈕還在
+    assert.deepEqual([r.P.state.retrying, r.P.state.retryFailed], [null, "f1"]);
+    assert.equal(r.focused.at(-1), '[data-act=retry-item][data-id="f1"]');
+    assert.doesNotMatch(r.view.innerHTML, /secret/);
+  }
+});
+
+test("a retry waits at most the timeout, and a second click while it runs is ignored", async () => {
+  const r = page((opts) => new Promise((resolve) => opts.signal.addEventListener("abort", () => resolve({}))));
+  r.P.timeoutMs = 20;
+  const first = r.P.onClick(retryClick("f1"));
+  r.P.onClick(retryClick("f2"));
+  assert.equal(r.calls.length, 1);
+  await first;
+  assert.deepEqual([r.P.state.retrying, r.P.state.retryFailed], [null, "f1"]);  // 逾時算沒成功，不當成功重新載入
+  assert.equal(r.calls.length, 1);
+});
+
+test("the status line tells a failed retry, then goes back to the count", async () => {
+  const live = { textContent: "" };
+  const view = { innerHTML: "", setAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
+  let fail = true;
+  const P = load({ $: (sel) => (sel === "#view" ? view : sel === "#todayStatus" ? live : null),
+                  api: (p) => (p.startsWith("/api/triage/") && fail ? Promise.reject(new Error("offline")) : Promise.resolve({ items: [], counts: {}, total: 0 })) });
+  await P.load();
+  await P.onClick(retryClick("f1"));
+  assert.equal(live.textContent, "重試沒有成功，等一下再試一次。");
+  fail = false;
+  await P.onClick(retryClick("f1"));
+  assert.equal(live.textContent, "顯示 0 / 0 則");
 });
 
 test("the earlier section is read from the response and survives odd data", async () => {

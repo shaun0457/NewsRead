@@ -3057,7 +3057,6 @@
   "數量不對。": "The number is not valid.",
   "有關但不改變": "Related, no change",
   "沒有新資訊": "No new information",
-  "沒有相關的追蹤對象或論點": "No related entity or thesis",
   "無法載入今天的資料": "Could not load today's items",
   "無關": "Unrelated",
   "相對於每個論點的判斷": "Judgment against each thesis",
@@ -3079,7 +3078,6 @@
   "值得看": "Worth reading",
   "次要": "Minor",
   "AI 判為雜訊": "AI marked as noise",
-  "還沒有 AI 看法": "No AI view yet",
   "篩選": "Filters",
   "{time} 匯入": "imported {time}",
   "發布時間不明，這是匯入時間": "Publish time unknown; this is the import time",
@@ -3431,5 +3429,14 @@
   "相關新聞": "Related news",
   "讀不到相關新聞：": "Couldn't load related news: ",
   "讀取相關新聞…": "Loading related news…",
-  "還沒有新聞掛在這場會議下。新聞匯入後，AI 分類時會判斷它是不是在講這場會議（只看有發布時間的新聞）。": "No news is linked to this meeting yet. When news is imported, AI triage decides whether it is about this meeting (only news with a publish time)."
+  "還沒有新聞掛在這場會議下。新聞匯入後，AI 分類時會判斷它是不是在講這場會議（只看有發布時間的新聞）。": "No news is linked to this meeting yet. When news is imported, AI triage decides whether it is about this meeting (only news with a publish time).",
+  "沒有重要度": "No importance",
+  "無": "None",
+  "等 AI 分類、分類失敗，或跟你的追蹤對象都無關": "Waiting for the AI, failed, or unrelated to what you track",
+  "分類時跟你的追蹤對象都無關": "Unrelated to what you tracked when it was classified",
+  "AI 主題：{topic} · 分類時跟你的追蹤對象都無關": "AI topic: {topic} · unrelated to what you tracked when it was classified",
+  "主題：{topic} · 分類時跟你的追蹤對象都無關": "Topic: {topic} · unrelated to what you tracked when it was classified",
+  "重試沒有成功，等一下再試一次。": "The retry didn't go through. Try again in a moment.",
+  "還沒有追蹤對象，所以 AI 還沒辦法排重要度": "Nothing is tracked yet, so the AI can't rank importance",
+  "重要度是相對你追蹤的公司、題材判斷的。加幾個你關心的（例如台積電、NVIDIA、AI 伺服器），之後分類的新聞就會排出高、中、低，並寫出為什麼。現在先照 AI 判斷的主題看。": "Importance is judged against the companies and themes you track. Add a few you care about (for example TSMC, NVIDIA, AI servers) and newly classified news will be ranked high, mid or low, with the reason. For now, read by the topic the AI picked."
 }
